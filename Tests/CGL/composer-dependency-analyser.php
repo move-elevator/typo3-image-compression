@@ -30,6 +30,13 @@ $configuration
     ])
     // Required at runtime by TYPO3 DI: cms-core's PageTypeLinkResolver autowires LinkFactory from cms-frontend
     ->ignoreErrorsOnPackage('typo3/cms-frontend', [ErrorType::UNUSED_DEPENDENCY])
+    // Only used behind version checks for TYPO3 v13/v14, while the lock file pins v12.4
+    ->ignoreUnknownClasses([
+        'TYPO3\\CMS\\Backend\\Template\\Components\\ComponentGroup',
+        'TYPO3\\CMS\\Backend\\Toolbar\\InformationStatus',
+        'TYPO3\\CMS\\Core\\View\\ViewFactoryData',
+        'TYPO3\\CMS\\Core\\View\\ViewFactoryInterface',
+    ])
 ;
 
 return $configuration;

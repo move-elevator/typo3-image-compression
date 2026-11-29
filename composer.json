@@ -54,6 +54,7 @@
 		"typo3/cms-reports": "^12.4 || ^13.4 || ^14.3"
 	},
 	"require-dev": {
+		"ext-gd": "*",
 		"composer/class-map-generator": "^1.7 || ^2.0",
 		"eliashaeussler/version-bumper": "^2.4 || ^3.0 || ^4.0",
 		"konradmichalik/ttt": "^0.6.0",
