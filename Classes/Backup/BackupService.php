@@ -21,6 +21,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\SingletonInterface;
@@ -48,7 +49,10 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
 
     private const BACKUP_DIR_NAME = 'image_compression/backup';
 
-    public function __construct(private readonly FileRepository $fileRepository) {}
+    public function __construct(
+        private readonly FileRepository $fileRepository,
+        private readonly Context $context = new Context(),
+    ) {}
 
     /**
      * Copies the file at $absoluteFilePath into the backup directory.
@@ -131,7 +135,7 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
             return 0;
         }
 
-        $cutoff = time() - ($retentionDays * 86400);
+        $cutoff = $this->context->getAspect('date')->getDateTime()->getTimestamp() - ($retentionDays * 86400);
         $deleted = 0;
 
         $iterator = new RecursiveIteratorIterator(

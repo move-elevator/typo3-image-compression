@@ -273,7 +273,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 ContextualFeedbackSeverity::WARNING,
             );
 
-            throw new CompressionAbortedException($e->getMessage(), 0, $e);
+            throw new CompressionAbortedException($e->getMessage(), 1764700101, $e);
         } catch (ServerException|ConnectionException $e) {
             // Transient failure: leave the file uncompressed without an error
             // record, so the next scheduled run picks it up again.
@@ -511,7 +511,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 'message' => $e->getMessage(),
             ]);
 
-            throw new CompressionAbortedException($e->getMessage(), 0, $e);
+            throw new CompressionAbortedException($e->getMessage(), 1764700102, $e);
         } catch (ServerException|ConnectionException $e) {
             // Transient failure: leave the file uncompressed without an
             // error record, so the next scheduled run picks it up again.
