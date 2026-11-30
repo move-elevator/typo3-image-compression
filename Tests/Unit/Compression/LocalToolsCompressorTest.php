@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Compression;
 
+use KonradMichalik\Ttt\Attribute\FreezeTime;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface, LocalToolsCompressor, MimeTypeAwareInterface, ToolDetection};
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
@@ -38,6 +39,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * @license GPL-2.0-or-later
  */
 #[CoversClass(LocalToolsCompressor::class)]
+#[FreezeTime('now')]
 final class LocalToolsCompressorTest extends TestCase
 {
     private LocalToolsCompressor $subject;
@@ -1014,7 +1016,7 @@ final class LocalToolsCompressorTest extends TestCase
         $scriptPath = sys_get_temp_dir().'/ltc_record_'.bin2hex(random_bytes(8)).'.sh';
         $outputPath = $scriptPath.'.out';
         file_put_contents($scriptPath, "#!/bin/sh\necho \"\$@\" > ".escapeshellarg($outputPath)."\nexit 0\n");
-        chmod($scriptPath, 0755);
+        chmod($scriptPath, 0o755);
         $this->tmpFiles[] = $scriptPath;
         $this->tmpFiles[] = $outputPath;
 

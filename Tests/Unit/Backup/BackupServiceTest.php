@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Backup;
 
 use FilesystemIterator;
+use KonradMichalik\Ttt\Attribute\FreezeTime;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
@@ -34,6 +35,7 @@ use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
  * @license GPL-2.0-or-later
  */
 #[CoversClass(BackupService::class)]
+#[FreezeTime('now')]
 final class BackupServiceTest extends TestCase
 {
     private BackupService $subject;
