@@ -17,6 +17,7 @@ namespace MoveElevator\Typo3ImageCompression\Domain\Repository;
 use Doctrine\DBAL\{ArrayParameterType, Exception, ParameterType};
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
 use MoveElevator\Typo3ImageCompression\Domain\Model\{File, FileStorage};
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Extbase\Persistence\Exception\InvalidQueryException;
 use TYPO3\CMS\Extbase\Persistence\Generic\Qom\ConstraintInterface;
@@ -39,6 +40,7 @@ class FileRepository extends Repository
 
     public function __construct(
         private readonly ExtensionConfiguration $extensionConfiguration,
+        private readonly Context $context = new Context(),
     ) {}
 
     public function injectConnectionPool(ConnectionPool $connectionPool): void
@@ -236,7 +238,7 @@ class FileRepository extends Repository
                 'compress_tool' => $tool,
                 'compress_original_size' => $originalSize,
                 'compress_size' => $newSize,
-                'compress_tstamp' => $compressed ? time() : 0,
+                'compress_tstamp' => $compressed ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0,
             ],
             ['uid' => $fileUid],
         );

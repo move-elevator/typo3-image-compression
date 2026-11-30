@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Compression;
 
+use KonradMichalik\Ttt\Attribute\FreezeTime;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Compression\{AvailabilityAwareInterface, CompressionOutcome, CompressorInterface, QuotaAwareInterface, TinifyCompressor};
 use MoveElevator\Typo3ImageCompression\Compression\Exception\CompressionAbortedException;
@@ -42,6 +43,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * @license GPL-2.0-or-later
  */
 #[CoversClass(TinifyCompressor::class)]
+#[FreezeTime('now')]
 final class TinifyCompressorTest extends TestCase
 {
     private TinifyCompressor $subject;
@@ -868,7 +870,7 @@ final class TinifyCompressorTest extends TestCase
             ->method('dispatch')
             ->willReturnCallback(static function (object $event) {
                 if ($event instanceof AfterImageCompressionEvent) {
-                    throw new RuntimeException('listener exploded', 6678954305);
+                    throw new RuntimeException('listener exploded', 1764700001);
                 }
 
                 return $event;

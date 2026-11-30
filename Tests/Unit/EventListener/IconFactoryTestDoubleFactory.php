@@ -110,7 +110,7 @@ final class IconFactoryTestDoubleFactory
         return new class implements EventDispatcherInterface {
             public function dispatch(object $event): never
             {
-                throw new RuntimeException('Unused in this test double.', 3898636729);
+                throw new RuntimeException('Unused in this test double.', 1764700002);
             }
         };
     }
@@ -120,12 +120,12 @@ final class IconFactoryTestDoubleFactory
         return new class implements ContainerInterface {
             public function get(string $id): never
             {
-                throw new class('Unused in this test double.', 6121301550) extends RuntimeException implements NotFoundExceptionInterface {};
+                throw new class('Unused in this test double.', 1764700003) extends RuntimeException implements NotFoundExceptionInterface {};
             }
 
             public function has(string $id): never
             {
-                throw new RuntimeException('Unused in this test double.', 3892199414);
+                throw new RuntimeException('Unused in this test double.', 1764700004);
             }
         };
     }
@@ -137,12 +137,12 @@ final class IconFactoryTestDoubleFactory
 
             public function getIdentifier(): never
             {
-                throw new RuntimeException('Unused in this test double.', 5575070358);
+                throw new RuntimeException('Unused in this test double.', 1764700005);
             }
 
             public function getBackend(): never
             {
-                throw new RuntimeException('Unused in this test double.', 7249173311);
+                throw new RuntimeException('Unused in this test double.', 1764700006);
             }
 
             public function set($entryIdentifier, $data, array $tags = [], $lifetime = null): never
@@ -157,42 +157,42 @@ final class IconFactoryTestDoubleFactory
 
             public function has($entryIdentifier): never
             {
-                throw new RuntimeException('Unused in this test double.', 7079020823);
+                throw new RuntimeException('Unused in this test double.', 1764700007);
             }
 
             public function remove($entryIdentifier): never
             {
-                throw new RuntimeException('Unused in this test double.', 7497598959);
+                throw new RuntimeException('Unused in this test double.', 1764700008);
             }
 
             public function flush(): never
             {
-                throw new RuntimeException('Unused in this test double.', 8855853341);
+                throw new RuntimeException('Unused in this test double.', 1764700009);
             }
 
             public function flushByTag($tag): never
             {
-                throw new RuntimeException('Unused in this test double.', 9617534387);
+                throw new RuntimeException('Unused in this test double.', 1764700010);
             }
 
             public function flushByTags(array $tags): never
             {
-                throw new RuntimeException('Unused in this test double.', 2232286540);
+                throw new RuntimeException('Unused in this test double.', 1764700011);
             }
 
             public function collectGarbage(): never
             {
-                throw new RuntimeException('Unused in this test double.', 6964247015);
+                throw new RuntimeException('Unused in this test double.', 1764700012);
             }
 
             public function isValidEntryIdentifier($identifier): never
             {
-                throw new RuntimeException('Unused in this test double.', 8971036255);
+                throw new RuntimeException('Unused in this test double.', 1764700013);
             }
 
             public function isValidTag($tag): never
             {
-                throw new RuntimeException('Unused in this test double.', 8439018922);
+                throw new RuntimeException('Unused in this test double.', 1764700014);
             }
         };
     }
