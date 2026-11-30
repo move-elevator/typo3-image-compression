@@ -18,6 +18,7 @@ use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
 use MoveElevator\Typo3ImageCompression\Utility\{CompressionInfoFormatter, FileSizeFormatter};
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
 use TYPO3\CMS\Core\Resource\Index\Indexer;
@@ -226,7 +227,7 @@ trait CompressorTrait
         // explicitly rather than relying on CompressionInfoFormatter's
         // null-timestamp default, which means "unknown" (e.g. a legacy row
         // migrated by CompressionColumnsUpgradeWizard), not "now".
-        return CompressionInfoFormatter::format($provider, $originalSize, $newSize, $tool ?? '', time());
+        return CompressionInfoFormatter::format($provider, $originalSize, $newSize, $tool ?? '', GeneralUtility::makeInstance(Context::class)->getAspect('date')->getDateTime()->getTimestamp());
     }
 
     /**
@@ -240,7 +241,7 @@ trait CompressorTrait
      */
     protected function buildSkippedInfo(string $provider, int $size, ?string $tool = null): string
     {
-        $date = date('d.m.Y');
+        $date = GeneralUtility::makeInstance(Context::class)->getAspect('date')->getDateTime()->format('d.m.Y');
         $formatted = $this->formatFileSize($size);
 
         if (null !== $tool && '' !== $tool) {

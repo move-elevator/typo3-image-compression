@@ -61,7 +61,7 @@ class SystemInformationToolbar
             $this->getLanguageService()->sL('LLL:EXT:'.Configuration::EXT_KEY.'/Resources/Private/Language/locallang.xlf:label'),
             $this->formatCompressionLimit($compressionCount, $quotaLimit),
             'actions-image',
-            GeneralUtility::makeInstance(Typo3Version::class)->getMajorVersion() >= 13 ? InformationStatus::OK : 'success', // @phpstan-ignore-line TYPO3 v12 uses string, v13+ uses InformationStatus enum
+            GeneralUtility::makeInstance(Typo3Version::class)->getMajorVersion() >= 13 ? InformationStatus::OK : 'success', // @phpstan-ignore class.notFound (TYPO3 v12 uses string, v13+ uses InformationStatus enum)
         );
     }
 
