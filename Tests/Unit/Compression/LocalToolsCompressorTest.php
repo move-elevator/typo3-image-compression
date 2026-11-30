@@ -1014,7 +1014,7 @@ final class LocalToolsCompressorTest extends TestCase
         $scriptPath = sys_get_temp_dir().'/ltc_record_'.bin2hex(random_bytes(8)).'.sh';
         $outputPath = $scriptPath.'.out';
         file_put_contents($scriptPath, "#!/bin/sh\necho \"\$@\" > ".escapeshellarg($outputPath)."\nexit 0\n");
-        chmod($scriptPath, 0755);
+        chmod($scriptPath, 0o755);
         $this->tmpFiles[] = $scriptPath;
         $this->tmpFiles[] = $outputPath;
 
