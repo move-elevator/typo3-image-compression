@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Compression;
 
+use KonradMichalik\Ttt\Attribute\FreezeTime;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Compression\CompressorTrait;
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
@@ -78,6 +79,7 @@ interface CompressorTraitTestSubject
  * @license GPL-2.0-or-later
  */
 #[CoversClass(CompressorTrait::class)]
+#[FreezeTime('now')]
 final class CompressorTraitTest extends TestCase
 {
     private ExtensionConfiguration&MockObject $extensionConfigurationMock;
