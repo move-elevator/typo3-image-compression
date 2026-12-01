@@ -76,6 +76,8 @@ CI runs the shared `tests-typo3` workflow on TYPO3 12.4, 13.4 and 14.3, PHP 8.2 
 - `composer-dependency-analyser` and `composer-require-checker` check dependencies
 - EditorConfig is enforced via `.editorconfig`
 - Secret scanning ignores are listed in `.gitleaksignore`
+- Read the current time from the TYPO3 date aspect. `BackupService` and `Domain\Repository\FileRepository` take `Context $context = new Context()` as last constructor argument, `CompressorTrait` resolves it with `GeneralUtility::makeInstance(Context::class)`. `time()`, `date()` without a timestamp and `new DateTimeImmutable()` without an argument are disallowed in `Classes/` by `konradmichalik/phpstan-typo3-preset`, tests are exempt. Tests that reach this code need `#[FreezeTime('now')]` from `konradmichalik/ttt`, otherwise TYPO3 reports `Undefined global variable $EXEC_TIME`
+- Exception codes are checked by `konradmichalik/phpstan-exception-codes`: every `throw` needs a code between `1000000000` and `2147483647`, and a code is thrown in one place only
 
 ## Git workflow
 
