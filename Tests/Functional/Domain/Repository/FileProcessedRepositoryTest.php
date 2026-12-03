@@ -145,11 +145,11 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     }
 
     #[Test]
-    public function findStorageIdReturnsZeroWhenProcessedFileHasCompressError(): void
+    public function findStorageIdReturnsStorageForProcessedFileWithCompressError(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
 
-        self::assertSame(0, $this->subject->findStorageId(3));
+        self::assertSame(1, $this->subject->findStorageId(3));
     }
 
     #[Test]

@@ -137,7 +137,6 @@ class FileProcessedRepository
             )
             ->where(
                 $queryBuilder->expr()->eq('pf.uid', $queryBuilder->createNamedParameter($processedFileId, ParameterType::INTEGER)),
-                $queryBuilder->expr()->isNull('pf.compress_error'),
             )
             ->executeQuery()
             ->fetchAssociative();

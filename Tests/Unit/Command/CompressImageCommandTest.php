@@ -159,6 +159,45 @@ final class CompressImageCommandTest extends TestCase
     }
 
     #[Test]
+    public function selectsOnlyConfiguredMimeTypesTheProviderSupports(): void
+    {
+        $storage = new FileStorage();
+        $storagesMock = $this->createMock(QueryResultInterface::class);
+        $storagesMock->method('valid')->willReturn(true, false);
+        $storagesMock->method('current')->willReturn($storage);
+        $this->fileStorageRepositoryMock->method('findAll')->willReturn($storagesMock);
+
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/avif', 'image/jpeg', 'image/png']);
+        $this->compressorMock->method('supports')->willReturnCallback(static fn (string $mimeType): bool => 'image/jpeg' === $mimeType);
+
+        $emptyFiles = $this->createMock(QueryResultInterface::class);
+        $emptyFiles->method('count')->willReturn(0);
+        $this->fileRepositoryMock
+            ->expects(self::once())
+            ->method('findAllNonCompressedInStorageWithLimit')
+            ->with($storage, 100, [], ['image/jpeg'], null)
+            ->willReturn($emptyFiles);
+
+        $this->invokeExecute(includeProcessed: false, retryErrors: false, limit: 100);
+    }
+
+    #[Test]
+    public function queriesNoFilesWhenTheProviderSupportsNoConfiguredMimeType(): void
+    {
+        $storagesMock = $this->createMock(QueryResultInterface::class);
+        $storagesMock->method('valid')->willReturn(true, false);
+        $storagesMock->method('current')->willReturn(new FileStorage());
+        $this->fileStorageRepositoryMock->method('findAll')->willReturn($storagesMock);
+
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/avif']);
+        $this->compressorMock->method('supports')->willReturn(false);
+
+        $this->fileRepositoryMock->expects(self::never())->method('findAllNonCompressedInStorageWithLimit');
+
+        self::assertSame(Command::SUCCESS, $this->invokeExecute(includeProcessed: false, retryErrors: false, limit: 100));
+    }
+
+    #[Test]
     public function executeWithDryRunNeverInvokesTheCompressor(): void
     {
         $emptyStorages = $this->createMock(QueryResultInterface::class);
@@ -176,6 +215,8 @@ final class CompressImageCommandTest extends TestCase
     #[Test]
     public function executeWithStorageOptionResolvesSingleStorageByUid(): void
     {
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
+        $this->compressorMock->method('supports')->willReturn(true);
         $this->fileStorageRepositoryMock->expects(self::never())->method('findAll');
         $this->fileStorageRepositoryMock->expects(self::once())->method('findByUid')->with(7)->willReturn(null);
 

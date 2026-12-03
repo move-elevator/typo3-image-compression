@@ -128,7 +128,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
         $filePath = $this->getAbsoluteFilePath($file);
 
-        if (!file_exists($filePath) || 0 === (int) filesize($filePath)) {
+        if (!$this->isFileCompressibleOnDisk($file, $filePath)) {
             return CompressionOutcome::Failed;
         }
 
@@ -153,6 +153,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         );
 
         if (null === $outcome) {
+            $this->markFileAsFailed($file, 'compression tool failed');
+
             return CompressionOutcome::Failed;
         }
 
@@ -237,19 +239,23 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
             $mimeType = mime_content_type($filePath);
 
             if (false === $mimeType) {
+                $this->fileProcessedRepository->updateCompressState($fileId, 0, 'file type not detected');
+
                 continue;
             }
 
             $tool = $this->getBestToolForMimeType($mimeType);
 
             if (null === $tool) {
+                $this->fileProcessedRepository->updateCompressState($fileId, 0, 'no tool available for '.$mimeType);
+
                 continue;
             }
 
-            $success = $this->executeOptimization($tool, $filePath);
-
-            if ($success) {
+            if ($this->executeOptimization($tool, $filePath)) {
                 $this->fileProcessedRepository->updateCompressState($fileId);
+            } else {
+                $this->fileProcessedRepository->updateCompressState($fileId, 0, 'compression tool failed');
             }
         }
     }
