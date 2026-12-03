@@ -225,11 +225,13 @@ trait CompressorTrait
                 return ['originalSize' => $originalSize, 'newSize' => $newSize, 'replaced' => false];
             }
 
-            $this->maybeBackupOriginal($file, $filePath);
+            $backupPath = $this->createBackup($file, $filePath);
 
             if (!$this->replaceFile($tempPath, $filePath)) {
                 return null;
             }
+
+            $this->recordBackup($file, $backupPath);
 
             return ['originalSize' => $originalSize, 'newSize' => $newSize, 'replaced' => true];
         } finally {
@@ -353,17 +355,26 @@ trait CompressorTrait
 
     /**
      * Backs up the original file before compression overwrites it in place,
-     * when backup is enabled. Failures are non-fatal: compression proceeds
-     * either way, it just isn't restorable afterwards.
+     * when backup is enabled. Failures are non-fatal:
+     * compression proceeds either way, it just isn't restorable afterwards.
+     *
+     * @return string|null The backup path to record after the replacement, null when no backup was made
      */
-    protected function maybeBackupOriginal(File $file, string $filePath): void
+    protected function createBackup(File $file, string $filePath): ?string
     {
         if (!$this->extensionConfiguration->isBackupEnabled()) {
-            return;
+            return null;
         }
 
-        $backupPath = $this->backupService->backup($file, $filePath);
+        return $this->backupService->backup($file, $filePath);
+    }
 
+    /**
+     * Stores the backup path once the file was really replaced, so a failed
+     * replacement does not leave a restore action for an unchanged file.
+     */
+    protected function recordBackup(File $file, ?string $backupPath): void
+    {
         if (null !== $backupPath) {
             $this->fileRepository->updateBackupPath($file->getUid(), $backupPath);
         }

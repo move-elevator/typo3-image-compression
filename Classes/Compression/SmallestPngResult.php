@@ -19,7 +19,8 @@ namespace MoveElevator\Typo3ImageCompression\Compression;
  *
  * Lossless optipng wins on flat graphics, lossy pngquant on photographs, and
  * neither wins everywhere. Each tool therefore works on its own copy and the
- * smallest result replaces the file. A tool that finds nothing smaller,
+ * smallest result replaces the file. A lossy result has to beat the lossless one
+ * by a margin, so the picture is not changed for a few bytes. A tool that finds nothing smaller,
  * including pngquant's "skipped" exit codes, leaves the file as it is.
  *
  * @author Konrad Michalik <km@move-elevator.de>
@@ -30,11 +31,12 @@ final class SmallestPngResult
 {
     /**
      * @param list<string>                               $tools
-     * @param callable(string $tool, string $copy): bool $run   Optimizes the copy in place, returns false when the tool failed
+     * @param callable(string $tool, string $copy): bool $run        Optimizes the copy in place, returns false when the tool failed
+     * @param list<string>                               $lossyTools Tools that change the picture. Their result is used only when it is smaller than the best lossless one by $lossyMarginPercent
      *
      * @return array{ran: bool, winner: string|null} `ran` is false when no tool succeeded, `winner` is null when nothing got smaller
      */
-    public static function pick(string $path, array $tools, callable $run): array
+    public static function pick(string $path, array $tools, callable $run, array $lossyTools, int $lossyMarginPercent): array
     {
         $original = (int) filesize($path);
         $candidates = [];
@@ -52,7 +54,7 @@ final class SmallestPngResult
                 }
             }
 
-            $winner = self::smallestTool($candidates, $original);
+            $winner = self::chooseTool($candidates, $original, $lossyTools, $lossyMarginPercent);
 
             if (null !== $winner && !rename($candidates[$winner]['copy'], $path)) {
                 return ['ran' => false, 'winner' => null];
@@ -67,9 +69,35 @@ final class SmallestPngResult
     }
 
     /**
+     * A lossy result that is only a few bytes smaller is not worth the change of the picture.
+     *
+     * @param array<string, array{copy: string, size: int}> $candidates
+     * @param list<string>                                  $lossyTools
+     */
+    private static function chooseTool(array $candidates, int $original, array $lossyTools, int $marginPercent): ?string
+    {
+        $lossless = self::smallestBelow(array_diff_key($candidates, array_flip($lossyTools)), $original);
+        // A lossless result that misses the minimum saving is rejected later anyway and must not hold back a lossy one that meets it.
+        $baseline = null !== $lossless && $candidates[$lossless]['size'] <= $original - self::requiredSaving($original, $marginPercent)
+            ? $candidates[$lossless]['size']
+            : $original;
+        $lossy = self::smallestBelow(array_intersect_key($candidates, array_flip($lossyTools)), $baseline - self::requiredSaving($baseline, $marginPercent) + 1);
+
+        return $lossy ?? $lossless;
+    }
+
+    /**
+     * At least the percentage, rounded up, and always at least one byte.
+     */
+    private static function requiredSaving(int $size, int $percent): int
+    {
+        return max(1, (int) ceil($size * $percent / 100));
+    }
+
+    /**
      * @param array<string, array{copy: string, size: int}> $candidates
      */
-    private static function smallestTool(array $candidates, int $limit): ?string
+    private static function smallestBelow(array $candidates, int $limit): ?string
     {
         $winner = null;
 

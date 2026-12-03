@@ -64,7 +64,7 @@ Quality for local compression (`local-tools` and `local-basic`), applied indepen
 
 Name: `allowLossyPng` · Type: bool · Default: `true`
 
-With `local-tools`, PNG files are processed by every installed tool (lossless `optipng`, lossy `pngquant`), each on its own copy, and the smallest result replaces the file. Lossless optimisation saves little on photographic PNGs, `pngquant` often saves two thirds. On flat graphics `optipng` can be smaller. `pngQuality` sets the range `pngquant` aims for.
+With `local-tools`, PNG files are processed by every installed tool (lossless `optipng`, lossy `pngquant`), each on its own copy, and the smallest result replaces the file. Lossless optimisation saves little on photographic PNGs, `pngquant` often saves two thirds. On flat graphics `optipng` can be smaller. A lossy result replaces the lossless one only if it is smaller by at least `minimumSavingPercent`, so the picture is not changed for a few bytes. A lossless result that saves less than `minimumSavingPercent` against the original does not count, then the lossy result has to reach that saving against the original. `pngQuality` sets the range `pngquant` aims for.
 
 Set it to `false` if PNG output has to stay lossless: only `optipng` runs then, and `pngQuality` has no effect. Every tool gets its own `commandTimeout`, and `pngquant` strips metadata like `optipng` does.
 
