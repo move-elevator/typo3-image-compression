@@ -51,7 +51,6 @@ final class ToolDetectionTest extends TestCase
         self::assertContains('pngquant', $tools);
         self::assertContains('gifsicle', $tools);
         self::assertContains('cwebp', $tools);
-        self::assertContains('avifenc', $tools);
         self::assertContains('svgo', $tools);
         self::assertContains('imagemagick', $tools);
         self::assertContains('graphicsmagick', $tools);
@@ -148,7 +147,6 @@ final class ToolDetectionTest extends TestCase
             'pngquant' => ['pngquant'],
             'gifsicle' => ['gifsicle'],
             'cwebp' => ['cwebp'],
-            'avifenc' => ['avifenc'],
             'imagemagick' => ['imagemagick'],
             'graphicsmagick' => ['graphicsmagick'],
         ];

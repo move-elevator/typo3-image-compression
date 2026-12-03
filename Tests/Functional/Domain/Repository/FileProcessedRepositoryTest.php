@@ -87,6 +87,19 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     }
 
     #[Test]
+    public function findAllNonCompressedTreatsAnEmptyCompressErrorLikeNull(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+        $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
+            ->update('sys_file_processedfile', ['compress_error' => ''], ['uid' => 6]);
+
+        $uids = array_column($this->subject->findAllNonCompressed(), 'uid');
+        sort($uids);
+
+        self::assertSame([2, 6], $uids);
+    }
+
+    #[Test]
     public function findAllNonCompressedRespectsLimit(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');

@@ -39,7 +39,7 @@ vendor/bin/typo3 imagecompression:compressImages 50
 
 ### `--include-processed`, `-p`
 
-Also compress processed files (thumbnails, crops, etc.), in addition to originals. Omit this flag to save API quota: processed files are regenerated from already-compressed originals anyway.
+Also compress processed files (thumbnails, crops, etc.), in addition to originals. Omit this flag to save API quota: processed files are regenerated from already-compressed originals anyway. Originals are compressed first, processed files get the remaining limit. Compressing an original deletes its processed files, so they are not compressed twice.
 
 ```bash
 vendor/bin/typo3 imagecompression:compressImages --include-processed

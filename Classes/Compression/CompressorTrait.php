@@ -48,9 +48,8 @@ trait CompressorTrait
      *
      * Compression reads and writes files directly on the filesystem, which
      * only works for storages backed by the Local driver. A non-local
-     * storage (S3, Azure, ...) resolves its public URL to a remote
-     * location, not a filesystem path, so a path built from that URL would
-     * never exist on disk.
+     * storage (S3, Azure, ...) hands out a temporary copy for local
+     * processing, so changes would never reach the stored file.
      */
     protected function isLocalStorage(ResourceStorage $storage): bool
     {
@@ -134,14 +133,12 @@ trait CompressorTrait
     /**
      * Returns the absolute filesystem path to the file.
      *
-     * Combines TYPO3's public path with the file's public URL,
-     * properly handling URL encoding.
+     * The Local driver returns the file's own path for `false`, so compression
+     * still modifies the original instead of a temporary copy.
      */
     protected function getAbsoluteFilePath(File $file): string
     {
-        return urldecode(
-            rtrim(Environment::getPublicPath(), '/').'/'.ltrim((string) $file->getPublicUrl(), '/'),
-        );
+        return $file->getForLocalProcessing(false);
     }
 
     /**
@@ -300,7 +297,13 @@ trait CompressorTrait
      */
     protected function resolveProcessedFilePath(ResourceStorage $storage, string $identifier): ?string
     {
-        $basePath = (string) ($storage->getConfiguration()['basePath'] ?? '');
+        $configuration = $storage->getConfiguration();
+        $basePath = (string) ($configuration['basePath'] ?? '');
+
+        // Like the Local driver, anything but pathType "relative" is an absolute path.
+        if ('' !== $basePath && 'relative' !== ($configuration['pathType'] ?? '')) {
+            return $this->buildStoragePath('', ltrim($basePath, '/'), $identifier);
+        }
 
         return $this->buildStoragePath(Environment::getPublicPath(), $basePath, $identifier);
     }
@@ -318,7 +321,7 @@ trait CompressorTrait
             return null;
         }
 
-        return rtrim($publicPath, '/').'/'.$basePath.$identifier;
+        return rtrim($publicPath, '/').'/'.ltrim(rtrim($basePath, '/').'/'.ltrim($identifier, '/'), '/');
     }
 
     /**

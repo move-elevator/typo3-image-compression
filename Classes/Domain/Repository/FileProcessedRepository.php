@@ -65,7 +65,10 @@ class FileProcessedRepository
         $this->selectWithOriginalFileMetadata($queryBuilder)
             ->where(
                 $queryBuilder->expr()->eq('pf.compressed', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
-                $queryBuilder->expr()->isNull('pf.compress_error'),
+                $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->isNull('pf.compress_error'),
+                    $queryBuilder->expr()->eq('pf.compress_error', $queryBuilder->createNamedParameter('')),
+                ),
                 $queryBuilder->expr()->isNotNull('pf.name'),
             );
 

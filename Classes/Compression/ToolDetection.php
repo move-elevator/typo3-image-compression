@@ -36,7 +36,6 @@ class ToolDetection
         'pngquant' => 'pngquant',
         'gifsicle' => 'gifsicle',
         'cwebp' => 'cwebp',
-        'avifenc' => 'avifenc',
         'svgo' => 'svgo',
         'imagemagick' => ['magick', 'convert'], // magick (v7+) preferred, convert (v6) as fallback
         'graphicsmagick' => 'gm',
