@@ -492,6 +492,8 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
         }
 
         if (false === in_array(mime_content_type($filePath), $this->extensionConfiguration->getMimeTypes(), true)) {
+            $this->fileProcessedRepository->updateCompressState($fileId, 0, 'unsupported MIME type');
+
             return;
         }
 

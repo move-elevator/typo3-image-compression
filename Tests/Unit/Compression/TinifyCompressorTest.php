@@ -423,7 +423,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/does-not-exist.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn('does-not-exist-'.bin2hex(random_bytes(8)).'.jpg');
+        $fileMock->method('getForLocalProcessing')->willReturn(sys_get_temp_dir().'/does-not-exist-'.bin2hex(random_bytes(8)).'.jpg');
         $fileMock->method('getUid')->willReturn(11);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
@@ -448,7 +448,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/empty.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(12);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
@@ -483,7 +483,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $fileMock->method('getStorage')->willReturn($storageMock);
@@ -520,7 +520,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(101);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -550,7 +550,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(102);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -580,7 +580,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(103);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -610,7 +610,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(104);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -701,7 +701,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(100);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $fileMock->method('getStorage')->willReturn($storageMock);
@@ -732,7 +732,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -771,7 +771,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -854,7 +854,7 @@ final class TinifyCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -984,7 +984,7 @@ final class TinifyCompressorTest extends TestCase
     }
 
     #[Test]
-    public function compressProcessedFilesSkipsUnsupportedMimeType(): void
+    public function compressProcessedFilesRecordsErrorForUnsupportedMimeType(): void
     {
         $this->extensionConfigurationMock->method('getApiKey')->willReturn('');
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
@@ -996,7 +996,7 @@ final class TinifyCompressorTest extends TestCase
 
         $this->fileProcessedRepositoryMock->method('findStorageId')->with(4)->willReturn(1);
         $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
-        $this->fileProcessedRepositoryMock->expects(self::never())->method('updateCompressState');
+        $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(4, 0, 'unsupported MIME type');
 
         $this->subject->compressProcessedFiles([['uid' => 4, 'identifier' => basename($tmpFile)]]);
     }

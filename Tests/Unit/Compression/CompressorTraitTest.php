@@ -231,25 +231,14 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
-    public function getAbsoluteFilePathJoinsPublicPathAndPublicUrl(): void
+    public function getAbsoluteFilePathReadsThePathFromFalWithoutRequestingAWritableCopy(): void
     {
         $fileMock = $this->createMock(File::class);
-        $fileMock->method('getPublicUrl')->willReturn('fileadmin/user_upload/image.jpg');
+        $fileMock->expects(self::once())->method('getForLocalProcessing')->with(false)->willReturn('/srv/storage/user_upload/image name.jpg');
+        $fileMock->expects(self::never())->method('getPublicUrl');
 
         self::assertSame(
-            '/var/www/public/fileadmin/user_upload/image.jpg',
-            $this->subject->getAbsoluteFilePath($fileMock),
-        );
-    }
-
-    #[Test]
-    public function getAbsoluteFilePathUrlDecodesPublicUrl(): void
-    {
-        $fileMock = $this->createMock(File::class);
-        $fileMock->method('getPublicUrl')->willReturn('fileadmin/user_upload/image%20name.jpg');
-
-        self::assertSame(
-            '/var/www/public/fileadmin/user_upload/image name.jpg',
+            '/srv/storage/user_upload/image name.jpg',
             $this->subject->getAbsoluteFilePath($fileMock),
         );
     }
@@ -422,11 +411,35 @@ final class CompressorTraitTest extends TestCase
     public function resolveProcessedFilePathUsesStorageBasePathConfiguration(): void
     {
         $storageMock = $this->createMock(ResourceStorage::class);
-        $storageMock->method('getConfiguration')->willReturn(['basePath' => 'fileadmin/']);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => 'fileadmin/', 'pathType' => 'relative']);
 
         self::assertSame(
             '/var/www/public/fileadmin/_processed_/8/f/csm_img.png',
             $this->subject->resolveProcessedFilePath($storageMock, '_processed_/8/f/csm_img.png'),
+        );
+    }
+
+    #[Test]
+    public function resolveProcessedFilePathUsesAbsoluteBasePathOutsideThePublicPath(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '/srv/storage/', 'pathType' => 'absolute']);
+
+        self::assertSame(
+            '/srv/storage/_processed_/8/f/csm_img.png',
+            $this->subject->resolveProcessedFilePath($storageMock, '_processed_/8/f/csm_img.png'),
+        );
+    }
+
+    #[Test]
+    public function resolveProcessedFilePathSeparatesBasePathWithoutTrailingSlashFromIdentifier(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '/srv/storage', 'pathType' => 'absolute']);
+
+        self::assertSame(
+            '/srv/storage/_processed_/8/f/csm_img.png',
+            $this->subject->resolveProcessedFilePath($storageMock, '/_processed_/8/f/csm_img.png'),
         );
     }
 

@@ -121,7 +121,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
 
         $filePath = $this->getAbsoluteFilePath($file);
 
-        if (!file_exists($filePath) || 0 === (int) filesize($filePath)) {
+        if (!$this->isFileCompressibleOnDisk($file, $filePath)) {
             return CompressionOutcome::Failed;
         }
 
@@ -164,6 +164,8 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
         );
 
         if (null === $outcome) {
+            $this->markFileAsFailed($file, 'compression tool failed');
+
             return CompressionOutcome::Failed;
         }
 
@@ -248,11 +250,15 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
             $mimeType = mime_content_type($filePath);
 
             if (false === $mimeType || !in_array($mimeType, self::SUPPORTED_MIME_TYPES, true)) {
+                $this->fileProcessedRepository->updateCompressState($fileId, 0, 'unsupported MIME type');
+
                 continue;
             }
 
             if ($this->compressWithGraphicsProcessor($filePath, $mimeType)) {
                 $this->fileProcessedRepository->updateCompressState($fileId);
+            } else {
+                $this->fileProcessedRepository->updateCompressState($fileId, 0, 'compression tool failed');
             }
         }
     }
