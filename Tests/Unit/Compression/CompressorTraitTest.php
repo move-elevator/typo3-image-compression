@@ -59,7 +59,9 @@ interface CompressorTraitTestSubject
 
     public function calculateSavedPercent(int $originalSize, int $newSize): int;
 
-    public function maybeBackupOriginal(File $file, string $filePath): void;
+    public function createBackup(File $file, string $filePath): ?string;
+
+    public function recordBackup(File $file, ?string $backupPath): void;
 
     /**
      * @param callable(string $tempPath): bool $optimize
@@ -120,7 +122,8 @@ final class CompressorTraitTest extends TestCase
                 buildStoragePath as public;
                 updateFileInformation as public;
                 calculateSavedPercent as public;
-                maybeBackupOriginal as public;
+                createBackup as public;
+                recordBackup as public;
                 compressToTempAndReplace as public;
             }
             use LoggerAwareTrait;
@@ -446,37 +449,54 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
-    public function maybeBackupOriginalDoesNothingWhenBackupIsDisabled(): void
+    public function createBackupDoesNothingWhenBackupIsDisabled(): void
     {
         $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(false);
         $this->backupServiceMock->expects(self::never())->method('backup');
 
-        $this->subject->maybeBackupOriginal($this->createMock(File::class), '/tmp/image.jpg');
+        self::assertNull($this->subject->createBackup($this->createMock(File::class), '/tmp/image.jpg'));
     }
 
     #[Test]
-    public function maybeBackupOriginalStoresBackupPathOnSuccess(): void
+    public function createBackupReturnsThePathWithoutRecordingIt(): void
     {
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getUid')->willReturn(9);
 
         $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
         $this->backupServiceMock->method('backup')->with($fileMock, '/tmp/image.jpg')->willReturn('1/hash.jpg');
-        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '1/hash.jpg');
+        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
 
-        $this->subject->maybeBackupOriginal($fileMock, '/tmp/image.jpg');
+        self::assertSame('1/hash.jpg', $this->subject->createBackup($fileMock, '/tmp/image.jpg'));
     }
 
     #[Test]
-    public function maybeBackupOriginalDoesNotUpdateRepositoryWhenBackupFails(): void
+    public function createBackupReturnsNullWhenTheCopyFails(): void
     {
-        $fileMock = $this->createMock(File::class);
-
         $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
         $this->backupServiceMock->method('backup')->willReturn(null);
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+
+        self::assertNull($this->subject->createBackup($fileMock, '/tmp/image.jpg'));
+    }
+
+    #[Test]
+    public function recordBackupStoresThePath(): void
+    {
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '1/hash.jpg');
+
+        $this->subject->recordBackup($fileMock, '1/hash.jpg');
+    }
+
+    #[Test]
+    public function recordBackupDoesNothingWithoutAPath(): void
+    {
         $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
 
-        $this->subject->maybeBackupOriginal($fileMock, '/tmp/image.jpg');
+        $this->subject->recordBackup($this->createMock(File::class), null);
     }
 
     #[Test]
@@ -576,6 +596,37 @@ final class CompressorTraitTest extends TestCase
 
         self::assertSame('original-bytes', $contentAtBackupTime);
         self::assertSame('x', file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceRecordsNoBackupPathWhenTheReplacementFails(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->backupServiceMock->method('backup')->willReturn('1/'.str_repeat('a', 64).'.png');
+        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
+
+        // A directory where the file was makes the final rename fail, after the backup was taken.
+        // rename() emits its own E_WARNING for the expected failure: let it through without an exception.
+        set_error_handler(static fn (): bool => true, \E_WARNING);
+
+        try {
+            $result = $this->subject->compressToTempAndReplace($fileMock, $tmpFile, static function (string $tempPath) use ($tmpFile): bool {
+                file_put_contents($tempPath, 'x');
+                unlink($tmpFile);
+                mkdir($tmpFile);
+
+                return true;
+            });
+        } finally {
+            restore_error_handler();
+            rmdir($tmpFile);
+        }
+
+        self::assertNull($result);
     }
 
     #[Test]
