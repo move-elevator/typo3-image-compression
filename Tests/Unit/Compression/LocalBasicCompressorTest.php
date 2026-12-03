@@ -191,7 +191,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->expects(self::never())->method('getPublicUrl');
+        $fileMock->expects(self::never())->method('getForLocalProcessing');
 
         self::assertSame(CompressionOutcome::Skipped, $this->subject->compress($fileMock));
     }
@@ -205,7 +205,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.png');
         $fileMock->method('getMimeType')->willReturn('image/png');
-        $fileMock->expects(self::never())->method('getPublicUrl');
+        $fileMock->expects(self::never())->method('getForLocalProcessing');
 
         self::assertSame(CompressionOutcome::Skipped, $this->subject->compress($fileMock));
     }
@@ -217,12 +217,13 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
 
         $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(7);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/does-not-exist.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn('does-not-exist-'.bin2hex(random_bytes(8)).'.jpg');
+        $fileMock->method('getForLocalProcessing')->willReturn(sys_get_temp_dir().'/does-not-exist-'.bin2hex(random_bytes(8)).'.jpg');
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
-        $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+        $this->fileRepositoryMock->expects(self::once())->method('updateCompressionStatus')->with(7, false, 'file not found');
 
         self::assertSame(CompressionOutcome::Failed, $this->subject->compress($fileMock));
     }
@@ -236,12 +237,13 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
 
         $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(7);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/empty.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
-        $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+        $this->fileRepositoryMock->expects(self::once())->method('updateCompressionStatus')->with(7, false, 'filesize invalid');
 
         self::assertSame(CompressionOutcome::Failed, $this->subject->compress($fileMock));
     }
@@ -263,7 +265,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
@@ -296,7 +298,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $storageMock = $this->createMock(ResourceStorage::class);
         $storageMock->method('getDriverType')->willReturn('Local');
@@ -331,7 +333,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $storageMock = $this->createMock(ResourceStorage::class);
         $storageMock->method('getDriverType')->willReturn('Local');
@@ -366,7 +368,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
@@ -400,7 +402,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
         $this->eventDispatcherMock
@@ -436,7 +438,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getUid')->willReturn(99);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
@@ -473,12 +475,13 @@ final class LocalBasicCompressorTest extends TestCase
         ]);
 
         $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(7);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
-        $fileMock->method('getPublicUrl')->willReturn(basename($tmpFile));
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
-        $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+        $this->fileRepositoryMock->expects(self::once())->method('updateCompressionStatus')->with(7, false, 'compression tool failed');
 
         self::assertSame(CompressionOutcome::Failed, $this->subject->compress($fileMock));
     }
@@ -497,7 +500,7 @@ final class LocalBasicCompressorTest extends TestCase
         $fileMock->method('getMimeType')->willReturn('image/jpeg');
         $fileMock->method('getStorage')->willReturn($storageMock);
         $fileMock->method('getUid')->willReturn(7);
-        $fileMock->expects(self::never())->method('getPublicUrl');
+        $fileMock->expects(self::never())->method('getForLocalProcessing');
 
         // The error must be persisted (not left as compressed=false), so the
         // CLI batch command's non-compressed query stops reselecting this
@@ -574,7 +577,7 @@ final class LocalBasicCompressorTest extends TestCase
     }
 
     #[Test]
-    public function compressProcessedFilesSkipsUnsupportedMimeType(): void
+    public function compressProcessedFilesRecordsErrorForUnsupportedMimeType(): void
     {
         $tmpFile = $this->createTmpFile('plain text content, not an image');
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -583,7 +586,7 @@ final class LocalBasicCompressorTest extends TestCase
 
         $this->fileProcessedRepositoryMock->method('findStorageId')->with(4)->willReturn(1);
         $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
-        $this->fileProcessedRepositoryMock->expects(self::never())->method('updateCompressState');
+        $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(4, 0, 'unsupported MIME type');
 
         $this->subject->compressProcessedFiles([['uid' => 4, 'identifier' => basename($tmpFile)]]);
     }
@@ -600,6 +603,22 @@ final class LocalBasicCompressorTest extends TestCase
         $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
         $this->toolDetectionMock->method('getToolPath')->with('imagemagick')->willReturn('/usr/bin/true');
         $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(5);
+
+        $this->subject->compressProcessedFiles([['uid' => 5, 'identifier' => basename($tmpFile)]]);
+    }
+
+    #[Test]
+    public function compressProcessedFilesRecordsErrorWhenGraphicsProcessorFails(): void
+    {
+        $tmpFile = $this->createTmpJpegFile();
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '']);
+        $storageMock->method('getDriverType')->willReturn('Local');
+
+        $this->fileProcessedRepositoryMock->method('findStorageId')->with(5)->willReturn(1);
+        $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
+        $this->toolDetectionMock->method('getToolPath')->with('imagemagick')->willReturn('/usr/bin/false');
+        $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(5, 0, 'compression tool failed');
 
         $this->subject->compressProcessedFiles([['uid' => 5, 'identifier' => basename($tmpFile)]]);
     }

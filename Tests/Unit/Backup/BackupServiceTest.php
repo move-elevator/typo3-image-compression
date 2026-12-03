@@ -18,7 +18,7 @@ use FilesystemIterator;
 use KonradMichalik\Ttt\Attribute\FreezeTime;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
-use PHPUnit\Framework\Attributes\{CoversClass, Test};
+use PHPUnit\Framework\Attributes\{CoversClass, DataProvider, Test};
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -104,12 +104,85 @@ final class BackupServiceTest extends TestCase
         self::assertSame('original-bytes', file_get_contents(sys_get_temp_dir().'/image_compression/backup/'.$relativePath));
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidBackupPathProvider(): array
+    {
+        return [
+            'parent traversal' => ['../../secret.txt'],
+            'traversal behind a valid prefix' => ['1/../../../secret.txt'],
+            'absolute path' => ['/etc/hosts'],
+            'short hash' => ['1/abc.jpg'],
+            'missing storage prefix' => [str_repeat('a', 64).'.jpg'],
+            'uppercase hash' => ['1/'.str_repeat('A', 64).'.jpg'],
+            'extra directory level' => ['1/2/'.str_repeat('a', 64).'.jpg'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('invalidBackupPathProvider')]
+    public function restoreRejectsAnInvalidBackupPathWithoutTouchingTheTarget(string $backupPath): void
+    {
+        $this->createSecretOutsideTheBackupDirectory();
+        $targetPath = $this->createTmpFile('current-bytes');
+
+        self::assertFalse($this->subject->restore($backupPath, $targetPath));
+        self::assertSame('current-bytes', file_get_contents($targetPath));
+    }
+
+    #[Test]
+    #[DataProvider('invalidBackupPathProvider')]
+    public function backupExistsRejectsAnInvalidBackupPath(string $backupPath): void
+    {
+        $this->createSecretOutsideTheBackupDirectory();
+
+        self::assertFalse($this->subject->backupExists($backupPath));
+    }
+
+    #[Test]
+    public function backupExistsRejectsAPathWithATrailingNewlineEvenWhenSuchAFileExists(): void
+    {
+        $directory = sys_get_temp_dir().'/image_compression/backup/1';
+        mkdir($directory, 0o777, true);
+        $relativePath = '1/'.str_repeat('d', 64).".jpg\n";
+        file_put_contents(sys_get_temp_dir().'/image_compression/backup/'.$relativePath, 'bytes');
+
+        self::assertFalse($this->subject->backupExists($relativePath));
+    }
+
+    #[Test]
+    public function restoreRejectsABackupThatIsASymlinkLeavingTheBackupDirectory(): void
+    {
+        $outside = $this->createTmpFile('outside-bytes');
+        $directory = sys_get_temp_dir().'/image_compression/backup/5';
+        mkdir($directory, 0o777, true);
+        $relativePath = '5/'.str_repeat('b', 64).'.jpg';
+        symlink($outside, sys_get_temp_dir().'/image_compression/backup/'.$relativePath);
+        $targetPath = $this->createTmpFile('current-bytes');
+
+        self::assertFalse($this->subject->restore($relativePath, $targetPath));
+        self::assertSame('current-bytes', file_get_contents($targetPath));
+    }
+
+    #[Test]
+    public function backupOfAFileWithAnUnusualExtensionStaysRestorable(): void
+    {
+        $sourcePath = $this->createTmpFile('original-bytes', '.jpg_large');
+        $relativePath = $this->subject->backup($this->createFileMock(12), $sourcePath);
+        self::assertNotNull($relativePath);
+        $targetPath = $this->createTmpFile('compressed-bytes');
+
+        self::assertTrue($this->subject->restore($relativePath, $targetPath));
+        self::assertSame('original-bytes', file_get_contents($targetPath));
+    }
+
     #[Test]
     public function restoreReturnsFalseWhenBackupFileIsMissing(): void
     {
         $targetPath = $this->createTmpFile('current-bytes');
 
-        self::assertFalse($this->subject->restore('does-not-exist/'.bin2hex(random_bytes(8)).'.jpg', $targetPath));
+        self::assertFalse($this->subject->restore('1/'.bin2hex(random_bytes(32)).'.jpg', $targetPath));
     }
 
     #[Test]
@@ -129,7 +202,7 @@ final class BackupServiceTest extends TestCase
     #[Test]
     public function backupExistsReturnsFalseForAMissingBackup(): void
     {
-        self::assertFalse($this->subject->backupExists('does-not-exist/'.bin2hex(random_bytes(8)).'.jpg'));
+        self::assertFalse($this->subject->backupExists('1/'.bin2hex(random_bytes(32)).'.jpg'));
     }
 
     #[Test]
@@ -233,6 +306,15 @@ final class BackupServiceTest extends TestCase
         self::assertFileExists($absolutePath);
     }
 
+    private function createSecretOutsideTheBackupDirectory(): void
+    {
+        // The traversal only resolves when the directories it walks through exist.
+        mkdir(sys_get_temp_dir().'/image_compression/backup/1', 0o777, true);
+        $secret = sys_get_temp_dir().'/secret.txt';
+        file_put_contents($secret, 'secret-bytes');
+        $this->tmpFiles[] = $secret;
+    }
+
     private function createFileMock(int $storageUid): File
     {
         $storageMock = $this->createMock(ResourceStorage::class);
@@ -244,9 +326,9 @@ final class BackupServiceTest extends TestCase
         return $fileMock;
     }
 
-    private function createTmpFile(string $content): string
+    private function createTmpFile(string $content, string $extension = '.jpg'): string
     {
-        $tmpFile = sys_get_temp_dir().'/bs_'.bin2hex(random_bytes(8)).'.jpg';
+        $tmpFile = sys_get_temp_dir().'/bs_'.bin2hex(random_bytes(8)).$extension;
         file_put_contents($tmpFile, $content);
         $this->tmpFiles[] = $tmpFile;
 

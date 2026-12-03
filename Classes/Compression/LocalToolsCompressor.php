@@ -63,7 +63,6 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         'image/png' => ['optipng', 'pngquant'],
         'image/gif' => ['gifsicle'],
         'image/webp' => ['cwebp'],
-        'image/avif' => ['avifenc'],
         'image/svg+xml' => ['svgo'],
     ];
 
@@ -123,7 +122,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
         $filePath = $this->getAbsoluteFilePath($file);
 
-        if (!file_exists($filePath) || 0 === (int) filesize($filePath)) {
+        if (!$this->isFileCompressibleOnDisk($file, $filePath)) {
             return CompressionOutcome::Failed;
         }
 
@@ -145,13 +144,15 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         }
 
         $qualityOverride = $this->resolveQualityForTool($tool, $beforeEvent);
-        $this->maybeBackupOriginal($file, $filePath);
         $outcome = $this->compressToTempAndReplace(
+            $file,
             $filePath,
             fn (string $tempPath): bool => $this->executeOptimization($tool, $tempPath, $qualityOverride),
         );
 
         if (null === $outcome) {
+            $this->markFileAsFailed($file, 'compression tool failed');
+
             return CompressionOutcome::Failed;
         }
 
@@ -261,12 +262,16 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         $mimeType = mime_content_type($filePath);
 
         if (false === $mimeType) {
+            $this->fileProcessedRepository->updateCompressState($fileId, 0, 'file type not detected');
+
             return;
         }
 
         $tool = $this->getBestToolForMimeType($mimeType);
 
         if (null === $tool) {
+            $this->fileProcessedRepository->updateCompressState($fileId, 0, 'no tool available for '.$mimeType);
+
             return;
         }
 
@@ -282,6 +287,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
         if ($this->executeOptimization($tool, $filePath)) {
             $this->fileProcessedRepository->updateCompressState($fileId);
+        } else {
+            $this->fileProcessedRepository->updateCompressState($fileId, 0, 'compression tool failed');
         }
     }
 
@@ -413,12 +420,6 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
                     $filePath,
                     '-o', $filePath,
                 ],
-            'avifenc' => [
-                $toolPath,
-                '-q', (string) ($qualityOverride ?? $this->extensionConfiguration->getWebpQuality()),
-                $filePath,
-                $filePath,
-            ],
             default => [
                 $toolPath,
                 ...(self::TOOL_COMMANDS[$tool] ?? []),
@@ -469,7 +470,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         return match ($tool) {
             'jpegoptim' => $event->getJpegQuality(),
             'pngquant' => $event->getPngQuality(),
-            'cwebp', 'avifenc' => $event->getWebpQuality(),
+            'cwebp' => $event->getWebpQuality(),
             default => null,
         };
     }

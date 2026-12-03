@@ -16,6 +16,7 @@ namespace MoveElevator\Typo3ImageCompression\Compression;
 
 use function is_readable;
 use function ord;
+use function str_starts_with;
 use function strlen;
 use function unpack;
 
@@ -55,7 +56,7 @@ enum WebpEncoding
 
         try {
             $header = (string) fread($handle, self::RIFF_HEADER_LENGTH);
-            $isWebp = self::RIFF_HEADER_LENGTH === strlen($header) && 'RIFF' === substr($header, 0, 4) && 'WEBP' === substr($header, 8, 4);
+            $isWebp = self::RIFF_HEADER_LENGTH === strlen($header) && str_starts_with($header, 'RIFF') && 'WEBP' === substr($header, 8, 4);
 
             return $isWebp ? self::fromChunks($handle) : self::Unknown;
         } finally {
