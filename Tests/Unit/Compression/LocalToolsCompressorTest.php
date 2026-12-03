@@ -1002,6 +1002,71 @@ final class LocalToolsCompressorTest extends TestCase
         self::assertFalse($this->invokeExecuteOptimization('gifsicle', '/tmp/example.gif'));
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function unsuitableWebpProvider(): array
+    {
+        return [
+            'lossy' => ['lossy', 'lossy WebP is not re-encoded'],
+            'animated' => ['animated', 'animated WebP is not supported'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unsuitableWebpProvider')]
+    public function compressSkipsAndRecordsAWebpThatCwebpWouldDamageOrCannotHandle(string $kind, string $reason): void
+    {
+        $tmpFile = $this->createTmpWebpFile($kind);
+        $original = file_get_contents($tmpFile);
+
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn([]);
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/webp']);
+        $this->toolDetectionMock->method('getFirstAvailable')->with(['cwebp'])->willReturn('cwebp');
+        $this->toolDetectionMock->expects(self::never())->method('getToolPath');
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(7);
+        $fileMock->method('getIdentifier')->willReturn('/user_upload/image.webp');
+        $fileMock->method('getMimeType')->willReturn('image/webp');
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
+        $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
+
+        $this->fileRepositoryMock->expects(self::once())->method('updateCompressionSkipped')->with(7, self::stringContains($reason));
+        $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+
+        self::assertSame(CompressionOutcome::Skipped, $this->subject->compress($fileMock));
+        self::assertSame($original, file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function compressProcessedFilesMarksAWebpCwebpWouldDamageAsDoneWithoutAnError(): void
+    {
+        $tmpFile = $this->createTmpWebpFile('lossy');
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '']);
+        $storageMock->method('getDriverType')->willReturn('Local');
+
+        $this->fileProcessedRepositoryMock->method('findStorageId')->with(5)->willReturn(1);
+        $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
+        $this->toolDetectionMock->method('getFirstAvailable')->with(['cwebp'])->willReturn('cwebp');
+        $this->toolDetectionMock->expects(self::never())->method('getToolPath');
+        $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(5);
+
+        $this->subject->compressProcessedFiles([['uid' => 5, 'identifier' => basename($tmpFile)]]);
+    }
+
+    #[Test]
+    public function buildCommandKeepsALosslessWebpLosslessAndIgnoresTheQualitySetting(): void
+    {
+        $tmpFile = $this->createTmpWebpFile('lossless');
+
+        self::assertSame(
+            ['/usr/bin/cwebp', '-lossless', '-z', '9', '-exact', '-metadata', 'all', $tmpFile, '-o', $tmpFile],
+            $this->invokeBuildCommand('cwebp', '/usr/bin/cwebp', $tmpFile, 60),
+        );
+    }
+
     private function createExecutableSleepScript(): string
     {
         $script = sys_get_temp_dir().'/ltc_sleep_'.bin2hex(random_bytes(8)).'.sh';
@@ -1039,6 +1104,24 @@ final class LocalToolsCompressorTest extends TestCase
         $this->tmpFiles[] = $outputPath;
 
         return ['script' => $scriptPath, 'output' => $outputPath];
+    }
+
+    private function createTmpWebpFile(string $kind): string
+    {
+        $tmpFile = sys_get_temp_dir().'/ltc_'.bin2hex(random_bytes(8)).'.webp';
+        $image = imagecreatetruecolor(8, 8);
+
+        if ('animated' === $kind) {
+            // Header only: the VP8X animation flag is what the detection reads.
+            file_put_contents($tmpFile, 'RIFF'.pack('V', 22).'WEBPVP8X'.pack('V', 10)."\x02\0\0\0".str_repeat("\0", 6));
+        } else {
+            imagewebp($image, $tmpFile, 'lossless' === $kind ? \IMG_WEBP_LOSSLESS : 80);
+        }
+
+        imagedestroy($image);
+        $this->tmpFiles[] = $tmpFile;
+
+        return $tmpFile;
     }
 
     /**

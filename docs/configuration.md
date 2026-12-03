@@ -42,9 +42,11 @@ Set **Provider** to `local-tools`. The extension auto-detects available tools pe
 | `image/jpeg` | `jpegoptim` |
 | `image/png` | `optipng`, falling back to `pngquant` |
 | `image/gif` | `gifsicle` |
-| `image/webp` | `cwebp` |
+| `image/webp` | `cwebp`, lossless files only |
 
 `image/avif` is not supported by `local-tools`: `avifenc` cannot read AVIF input. Use `tinify` for AVIF files.
+
+Lossless WebP is re-encoded losslessly (`-lossless -z 9`, colour profile and metadata are kept). Lossy and animated WebP are skipped and recorded as such: `cwebp` cannot read animations, and re-encoding a lossy file rarely saves anything. Use `tinify` if those need compressing.
 
 ### `local-basic` (ImageMagick / GraphicsMagick)
 
@@ -56,7 +58,7 @@ Only `image/jpeg` is compressed. PNG and GIF are intentionally excluded: ImageMa
 
 Name: `jpegQuality`, `pngQuality`, `webpQuality` · Type: int (1–100) · Default: `85`, `85`, `80`
 
-Quality for local compression (`local-tools` and `local-basic`), applied independently per format.
+Quality for local compression (`local-tools` and `local-basic`), applied independently per format. `webpQuality` has no effect on lossless WebP, which is re-encoded losslessly.
 
 ## `minimumSavingPercent`
 
