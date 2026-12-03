@@ -89,9 +89,11 @@ class CompressionStatusProvider implements StatusProviderInterface
 
     private function getStatisticsStatus(): Status
     {
-        $mimeTypes = $this->compressor instanceof MimeTypeAwareInterface
+        $configured = $this->compressor instanceof MimeTypeAwareInterface
             ? $this->compressor->getSupportedMimeTypes()
             : $this->extensionConfiguration->getMimeTypes();
+        // The batch command selects the same types, files the provider can never compress would stay "not compressed" forever.
+        $mimeTypes = array_values(array_filter($configured, $this->compressor->supports(...)));
 
         $originalStats = $this->fileRepository->getCompressionStatistics($mimeTypes);
         $processedStats = $this->fileProcessedRepository->getCompressionStatistics();

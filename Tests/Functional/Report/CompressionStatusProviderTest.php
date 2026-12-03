@@ -24,6 +24,8 @@ use TYPO3\CMS\Core\Resource\{File, FileInterface};
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+use function in_array;
+
 /**
  * CompressionStatusProviderTest.
  *
@@ -93,6 +95,32 @@ final class CompressionStatusProviderTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function getStatusCountsOnlyMimeTypesTheProviderCanHandle(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/sys_file_and_processedfile.csv');
+        $this->getConnectionPool()->getConnectionForTable('sys_file')->insert('sys_file', [
+            'pid' => 0, 'storage' => 1, 'identifier' => '/logo.png', 'identifier_hash' => 'hash4', 'folder_hash' => 'fhash1',
+            'extension' => 'png', 'mime_type' => 'image/png', 'name' => 'logo.png', 'sha1' => 'sha1hash4', 'size' => 500, 'missing' => 0, 'compressed' => 0,
+        ]);
+
+        $statuses = $this->createProviderSupporting(['image/jpeg'], 'image/jpeg,image/png')->getStatus();
+
+        // The PNG is configured but the provider cannot compress it: it would stay "not compressed" forever.
+        self::assertSame('2 / 6', $statuses['statistics']->getValue());
+    }
+
+    #[Test]
+    public function getStatusDoesNotQueryOriginalsWhenTheProviderSupportsNoConfiguredMimeType(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/sys_file_and_processedfile.csv');
+
+        $statuses = $this->createProviderSupporting([], 'image/jpeg,image/png')->getStatus();
+
+        // Only the processed files remain: one of three is compressed.
+        self::assertSame('1 / 3', $statuses['statistics']->getValue());
+    }
+
+    #[Test]
     public function getStatusReportsUnlimitedApiUsageAsOkSeverity(): void
     {
         // CompressorFactory would normally resolve the real (apiKey-empty)
@@ -128,6 +156,46 @@ final class CompressionStatusProviderTest extends FunctionalTestCase
 
         self::assertSame('475 / 500', $status->getValue());
         self::assertSame(ContextualFeedbackSeverity::ERROR, $status->getSeverity());
+    }
+
+    /**
+     * @param list<string> $supported
+     */
+    private function createProviderSupporting(array $supported, string $configuredMimeTypes): CompressionStatusProvider
+    {
+        $this->get(\TYPO3\CMS\Core\Configuration\ExtensionConfiguration::class)->set(
+            'typo3_image_compression',
+            ['showStatusReport' => true, 'apiKey' => '', 'mimeTypes' => $configuredMimeTypes],
+        );
+
+        return new CompressionStatusProvider(
+            $this->get(ExtensionConfiguration::class),
+            $this->get(FileRepository::class),
+            $this->get(FileProcessedRepository::class),
+            new class($supported) implements CompressorInterface {
+                /**
+                 * @param list<string> $supported
+                 */
+                public function __construct(private readonly array $supported) {}
+
+                public function supports(string $mimeType): bool
+                {
+                    return in_array($mimeType, $this->supported, true);
+                }
+
+                public function compress(File|FileInterface $file): CompressionOutcome
+                {
+                    return CompressionOutcome::Skipped;
+                }
+
+                public function compressProcessedFiles(array $files): void {}
+
+                public function getProviderIdentifier(): string
+                {
+                    return 'test';
+                }
+            },
+        );
     }
 
     private function createProviderWithQuotaAwareCompressor(
