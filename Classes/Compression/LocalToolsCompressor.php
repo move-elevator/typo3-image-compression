@@ -93,12 +93,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
     public function compress(File|FileInterface $file): CompressionOutcome
     {
-        if (!$file instanceof File) {
-            return CompressionOutcome::Skipped;
-        }
-
-        // Check if file is in excluded folder
-        if ($this->isFileInExcludeFolder($file)) {
+        if (!$file instanceof File || $this->isFileInExcludeFolder($file)) {
             return CompressionOutcome::Skipped;
         }
 
@@ -130,6 +125,10 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
         if (!file_exists($filePath) || 0 === (int) filesize($filePath)) {
             return CompressionOutcome::Failed;
+        }
+
+        if ($this->skipUnsuitableWebp($file, $tool, $filePath)) {
+            return CompressionOutcome::Skipped;
         }
 
         $beforeEvent = new BeforeImageCompressionEvent(
@@ -234,23 +233,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
                 continue;
             }
 
-            $mimeType = mime_content_type($filePath);
-
-            if (false === $mimeType) {
-                continue;
-            }
-
-            $tool = $this->getBestToolForMimeType($mimeType);
-
-            if (null === $tool) {
-                continue;
-            }
-
-            $success = $this->executeOptimization($tool, $filePath);
-
-            if ($success) {
-                $this->fileProcessedRepository->updateCompressState($fileId);
-            }
+            $this->optimizeProcessedFile($fileId, $filePath);
         }
     }
 
@@ -273,6 +256,35 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         return $mimeTypes;
     }
 
+    protected function optimizeProcessedFile(int $fileId, string $filePath): void
+    {
+        $mimeType = mime_content_type($filePath);
+
+        if (false === $mimeType) {
+            return;
+        }
+
+        $tool = $this->getBestToolForMimeType($mimeType);
+
+        if (null === $tool) {
+            return;
+        }
+
+        $webpProblem = 'cwebp' === $tool ? $this->describeUnsuitableWebp($filePath) : null;
+
+        if (null !== $webpProblem) {
+            // A processed file has no skipped state, and a lossy variant is the normal case: marking it done keeps it out of the errors.
+            $this->logger?->info('Skipping processed WebP: '.$webpProblem, ['processedFile' => $fileId]);
+            $this->fileProcessedRepository->updateCompressState($fileId);
+
+            return;
+        }
+
+        if ($this->executeOptimization($tool, $filePath)) {
+            $this->fileProcessedRepository->updateCompressState($fileId);
+        }
+    }
+
     /**
      * SVG is deliberately excluded from the extension's mimeTypes default:
      * unlike the raster formats, it is only compressible once svgo is
@@ -283,6 +295,34 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
     protected function isMimeTypeSupported(string $mimeType): bool
     {
         return in_array($mimeType, $this->getSupportedMimeTypes(), true);
+    }
+
+    /**
+     * cwebp cannot read animations, and re-encoding an already lossy file
+     * rarely reaches the minimum saving. Records the skip so the file is not
+     * selected again.
+     */
+    protected function skipUnsuitableWebp(File $file, string $tool, string $filePath): bool
+    {
+        $problem = 'cwebp' === $tool ? $this->describeUnsuitableWebp($filePath) : null;
+
+        if (null === $problem) {
+            return false;
+        }
+
+        $this->markFileAsOptimal($file, self::PROVIDER_IDENTIFIER.': '.$problem.', kept original');
+        $this->logger?->info('Skipping WebP: '.$problem, ['file' => $file->getIdentifier()]);
+
+        return true;
+    }
+
+    protected function describeUnsuitableWebp(string $filePath): ?string
+    {
+        return match (WebpEncoding::fromFile($filePath)) {
+            WebpEncoding::Animated => 'animated WebP is not supported',
+            WebpEncoding::Lossy => 'lossy WebP is not re-encoded',
+            default => null,
+        };
     }
 
     protected function getBestToolForMimeType(string $mimeType): ?string
@@ -365,12 +405,14 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
                 ),
                 $filePath,
             ],
-            'cwebp' => [
-                $toolPath,
-                '-q', (string) ($qualityOverride ?? $this->extensionConfiguration->getWebpQuality()),
-                $filePath,
-                '-o', $filePath,
-            ],
+            'cwebp' => WebpEncoding::Lossless === WebpEncoding::fromFile($filePath)
+                ? [$toolPath, '-lossless', '-z', '9', '-exact', '-metadata', 'all', $filePath, '-o', $filePath]
+                : [
+                    $toolPath,
+                    '-q', (string) ($qualityOverride ?? $this->extensionConfiguration->getWebpQuality()),
+                    $filePath,
+                    '-o', $filePath,
+                ],
             'avifenc' => [
                 $toolPath,
                 '-q', (string) ($qualityOverride ?? $this->extensionConfiguration->getWebpQuality()),
