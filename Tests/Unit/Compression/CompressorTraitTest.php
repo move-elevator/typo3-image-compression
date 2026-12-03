@@ -642,6 +642,33 @@ final class CompressorTraitTest extends TestCase
         self::assertFalse($result['replaced']);
     }
 
+    #[Test]
+    public function compressToTempAndReplaceAppliesTheConfiguredFileCreateMask(): void
+    {
+        Environment::initialize(new ApplicationContext('Testing'), true, false, sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir().'/index.php', 'UNIX');
+        $previousMask = $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] ?? null;
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] = '0640';
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+        chmod($tmpFile, 0o600);
+
+        try {
+            $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static function (string $tempPath): bool {
+                file_put_contents($tempPath, 'x');
+
+                return true;
+            });
+            clearstatcache(true, $tmpFile);
+
+            self::assertSame('0640', substr(sprintf('%o', fileperms($tmpFile)), -4));
+        } finally {
+            if (null === $previousMask) {
+                unset($GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask']);
+            } else {
+                $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] = $previousMask;
+            }
+        }
+    }
+
     private function createTmpFile(string $content, string $suffix = '.png'): string
     {
         $tmpFile = sys_get_temp_dir().'/ctt_'.bin2hex(random_bytes(8)).$suffix;

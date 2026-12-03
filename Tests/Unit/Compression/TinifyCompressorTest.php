@@ -1023,6 +1023,75 @@ final class TinifyCompressorTest extends TestCase
         self::assertFalse($this->invokeIsFileInExcludeFolder($fileMock));
     }
 
+    #[Test]
+    public function compressBacksUpTheOriginalOnlyWhenTheResultReplacesIt(): void
+    {
+        $original = str_repeat('original-bytes', 100);
+        $tmpFile = $this->createTmpFile($original);
+        $fileMock = $this->createTinifyScenario($tmpFile);
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        GeneralUtility::addInstance(Indexer::class, $this->createMock(Indexer::class));
+        Tinify::setClient(FakeTinifyClient::compressingTo('short'));
+
+        $contentAtBackupTime = null;
+        $this->backupServiceMock->expects(self::once())->method('backup')->with($fileMock, $tmpFile)->willReturnCallback(
+            static function () use ($tmpFile, &$contentAtBackupTime): string {
+                $contentAtBackupTime = file_get_contents($tmpFile);
+
+                return '1/hash.jpg';
+            },
+        );
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(99, '1/hash.jpg');
+
+        self::assertSame(CompressionOutcome::Compressed, $this->subject->compress($fileMock));
+
+        self::assertSame($original, $contentAtBackupTime);
+        self::assertSame('short', file_get_contents($tmpFile));
+        self::assertSame([], glob($tmpFile.'.compress-*'));
+    }
+
+    #[Test]
+    public function compressCreatesNoBackupWhenTheResultIsTooSmallASaving(): void
+    {
+        $original = str_repeat('original-bytes', 100);
+        $tmpFile = $this->createTmpFile($original);
+        $fileMock = $this->createTinifyScenario($tmpFile);
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        Tinify::setClient(FakeTinifyClient::compressingTo(str_repeat('original-bytes', 99).'original-byte'));
+
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        self::assertSame(CompressionOutcome::Skipped, $this->subject->compress($fileMock));
+        self::assertSame($original, file_get_contents($tmpFile));
+        self::assertSame([], glob($tmpFile.'.compress-*'));
+    }
+
+    private function createTinifyScenario(string $tmpFile): File&MockObject
+    {
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn([]);
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
+        $this->extensionConfigurationMock->method('isDebug')->willReturn(false);
+        $this->extensionConfigurationMock->method('getApiKey')->willReturn('');
+        $this->extensionConfigurationMock->method('getJpegQuality')->willReturn(80);
+        $this->extensionConfigurationMock->method('getPngQuality')->willReturn(85);
+        $this->extensionConfigurationMock->method('getWebpQuality')->willReturn(75);
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getIdentifier')->willReturn('/user_upload/photo.jpg');
+        $fileMock->method('getMimeType')->willReturn('image/jpeg');
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
+        $fileMock->method('getUid')->willReturn(99);
+        $fileMock->method('getSize')->willReturn((int) filesize($tmpFile));
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getDriverType')->willReturn('Local');
+        $fileMock->method('getStorage')->willReturn($storageMock);
+
+        Tinify::setKey('fake-key-for-test');
+
+        return $fileMock;
+    }
+
     private function createTmpFile(string $content, string $suffix = '.jpg'): string
     {
         $tmpFile = sys_get_temp_dir().'/tinify_'.bin2hex(random_bytes(8)).$suffix;
