@@ -134,6 +134,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
         }
 
         \Tinify\setKey($apiKey);
+        \Tinify\Tinify::setClient(TinifyHttpClient::create($apiKey, $this->extensionConfiguration->getCommandTimeout()));
         \Tinify\validate();
     }
 

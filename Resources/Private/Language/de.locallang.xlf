@@ -113,7 +113,7 @@
 			</trans-unit>
 			<trans-unit id="commandTimeout">
 				<source/>
-				<target>Befehls-Timeout (Sekunden): Timeout für externe Tool-Aufrufe (local-tools/local-basic Provider)</target>
+				<target>Befehls-Timeout (Sekunden): Timeout für externe Tool-Aufrufe (local-tools/local-basic Provider) und Gesamtzeit pro TinyPNG-API-Anfrage inklusive Übertragung</target>
 			</trans-unit>
 			<trans-unit id="minimumSavingPercent">
 				<source/>

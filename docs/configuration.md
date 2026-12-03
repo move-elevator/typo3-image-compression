@@ -96,6 +96,8 @@ When `enableBackup` is on, the original file is copied outside FAL (`var/image_c
 
 Name: `commandTimeout` · Type: int (seconds) · Default: `60`
 
+With `tinify`, limits each request to the TinyPNG API as a whole, upload and download of the image included. The connection attempt gets at most 10 seconds. The SDK retries a failed request once, so a single request can take up to twice the timeout. A file that runs into it counts as a transient failure and is tried again on the next run, uploading it again each time. Raise the value if large images on a slow connection are cut off. The proxy from `$GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy']` is used for these requests, unless its `no` list names `api.tinify.com`.
+
 For local providers, limits how long an external tool invocation (`jpegoptim`, `optipng`, ImageMagick, ...) may run before it is killed. A timed-out invocation is logged and no compression status is recorded. Local tools compress in place, so a process killed mid-write can leave a partially written file, the same risk that already exists for any other abrupt interruption of these tools (crash, OOM kill), not something specific to the timeout feature.
 
 ## `mimeTypes`
