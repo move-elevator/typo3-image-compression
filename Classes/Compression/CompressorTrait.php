@@ -48,9 +48,8 @@ trait CompressorTrait
      *
      * Compression reads and writes files directly on the filesystem, which
      * only works for storages backed by the Local driver. A non-local
-     * storage (S3, Azure, ...) resolves its public URL to a remote
-     * location, not a filesystem path, so a path built from that URL would
-     * never exist on disk.
+     * storage (S3, Azure, ...) hands out a temporary copy for local
+     * processing, so changes would never reach the stored file.
      */
     protected function isLocalStorage(ResourceStorage $storage): bool
     {
@@ -80,6 +79,38 @@ trait CompressorTrait
     }
 
     /**
+     * Records a permanent failure on the file.
+     *
+     * Persisted as an error so the CLI batch command's non-compressed query
+     * does not reselect the file on every run. `--retry-errors` selects it again.
+     */
+    protected function markFileAsFailed(File $file, string $reason): void
+    {
+        $this->fileRepository->updateCompressionStatus($file->getUid(), false, $reason);
+    }
+
+    /**
+     * Whether the file exists and has content, recording the reason on the
+     * file when it does not.
+     */
+    protected function isFileCompressibleOnDisk(File $file, string $filePath): bool
+    {
+        $reason = match (true) {
+            !file_exists($filePath) => 'file not found',
+            0 === (int) filesize($filePath) => 'filesize invalid',
+            default => null,
+        };
+
+        if (null === $reason) {
+            return true;
+        }
+
+        $this->markFileAsFailed($file, $reason);
+
+        return false;
+    }
+
+    /**
      * Checks if the file is located in an excluded folder.
      *
      * Excluded folders are configured in the extension settings and
@@ -102,14 +133,12 @@ trait CompressorTrait
     /**
      * Returns the absolute filesystem path to the file.
      *
-     * Combines TYPO3's public path with the file's public URL,
-     * properly handling URL encoding.
+     * The Local driver returns the file's own path for `false`, so compression
+     * still modifies the original instead of a temporary copy.
      */
     protected function getAbsoluteFilePath(File $file): string
     {
-        return urldecode(
-            rtrim(Environment::getPublicPath(), '/').'/'.ltrim((string) $file->getPublicUrl(), '/'),
-        );
+        return $file->getForLocalProcessing(false);
     }
 
     /**
@@ -169,18 +198,16 @@ trait CompressorTrait
      * `--ext .png`, would otherwise write their result to a different,
      * never-checked sibling path and leave the temp file itself untouched.
      *
+     * The backup is taken here, once the result is known to replace the original.
+     *
      * @param callable(string $tempPath): bool $optimize Mutates the file at the given temp path in place, returns whether the tool succeeded
      *
      * @return array{originalSize: int, newSize: int, replaced: bool}|null Null when the optimize step itself failed or the temp file could not be created
      */
-    protected function compressToTempAndReplace(string $filePath, callable $optimize): ?array
+    protected function compressToTempAndReplace(File $file, string $filePath, callable $optimize): ?array
     {
         $originalSize = (int) filesize($filePath);
-        $extension = pathinfo($filePath, \PATHINFO_EXTENSION);
-        $suffix = '.compress-'.bin2hex(random_bytes(4));
-        $tempPath = '' !== $extension
-            ? substr($filePath, 0, -(strlen($extension) + 1)).$suffix.'.'.$extension
-            : $filePath.$suffix.'.tmp';
+        $tempPath = $this->buildTempPath($filePath);
 
         if (!copy($filePath, $tempPath)) {
             return null;
@@ -198,7 +225,9 @@ trait CompressorTrait
                 return ['originalSize' => $originalSize, 'newSize' => $newSize, 'replaced' => false];
             }
 
-            if (!rename($tempPath, $filePath)) {
+            $this->maybeBackupOriginal($file, $filePath);
+
+            if (!$this->replaceFile($tempPath, $filePath)) {
                 return null;
             }
 
@@ -208,6 +237,40 @@ trait CompressorTrait
                 unlink($tempPath);
             }
         }
+    }
+
+    /**
+     * A sibling path for a work copy, so the final rename stays on one filesystem.
+     *
+     * Keeps the original's extension at the end (inserting the random token
+     * before it), because tools infer the output format from it and a
+     * leftover is still recognisable as an image.
+     */
+    protected function buildTempPath(string $filePath): string
+    {
+        $extension = pathinfo($filePath, \PATHINFO_EXTENSION);
+        $suffix = '.compress-'.bin2hex(random_bytes(4));
+
+        return '' !== $extension
+            ? substr($filePath, 0, -(strlen($extension) + 1)).$suffix.'.'.$extension
+            : $filePath.$suffix.'.tmp';
+    }
+
+    /**
+     * Moves $tempPath over $filePath and gives the result the configured
+     * `fileCreateMask`. A fresh rename keeps the process umask and owner
+     * otherwise, which can lock out the web server when a cron job under
+     * another user runs the compression.
+     */
+    protected function replaceFile(string $tempPath, string $filePath): bool
+    {
+        if (!rename($tempPath, $filePath)) {
+            return false;
+        }
+
+        GeneralUtility::fixPermissions($filePath);
+
+        return true;
     }
 
     /**
@@ -268,7 +331,13 @@ trait CompressorTrait
      */
     protected function resolveProcessedFilePath(ResourceStorage $storage, string $identifier): ?string
     {
-        $basePath = (string) ($storage->getConfiguration()['basePath'] ?? '');
+        $configuration = $storage->getConfiguration();
+        $basePath = (string) ($configuration['basePath'] ?? '');
+
+        // Like the Local driver, anything but pathType "relative" is an absolute path.
+        if ('' !== $basePath && 'relative' !== ($configuration['pathType'] ?? '')) {
+            return $this->buildStoragePath('', ltrim($basePath, '/'), $identifier);
+        }
 
         return $this->buildStoragePath(Environment::getPublicPath(), $basePath, $identifier);
     }
@@ -286,7 +355,7 @@ trait CompressorTrait
             return null;
         }
 
-        return rtrim($publicPath, '/').'/'.$basePath.$identifier;
+        return rtrim($publicPath, '/').'/'.ltrim(rtrim($basePath, '/').'/'.ltrim($identifier, '/'), '/');
     }
 
     /**

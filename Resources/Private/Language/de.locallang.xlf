@@ -107,9 +107,13 @@
 				<source/>
 				<target>PNG-Qualität (1-100): Qualitätseinstellung für lokale PNG-Komprimierung (pngquant)</target>
 			</trans-unit>
+			<trans-unit id="allowLossyPng">
+				<source/>
+				<target>Verlustbehaftetes PNG erlauben: local-tools probiert zusätzlich pngquant und behält das kleinste Ergebnis. Ausschalten für streng verlustfreie PNG-Ausgabe</target>
+			</trans-unit>
 			<trans-unit id="webpQuality">
 				<source/>
-				<target>WebP-Qualität (1-100): Qualitätseinstellung für lokale WebP-Komprimierung</target>
+				<target>WebP-Qualität (1-100): Qualitätseinstellung für lokale WebP-Komprimierung. Verlustfreies WebP bleibt verlustfrei und verlustbehaftetes WebP wird übersprungen, deshalb gilt sie nur für nicht erkannte Dateien</target>
 			</trans-unit>
 			<trans-unit id="commandTimeout">
 				<source/>

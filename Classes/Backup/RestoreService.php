@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Backup;
 
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
-use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\Event\AfterFileReplacedEvent;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
 use TYPO3\CMS\Core\Resource\Index\Indexer;
@@ -57,9 +56,7 @@ class RestoreService implements SingletonInterface
             return false;
         }
 
-        $absoluteFilePath = urldecode(
-            rtrim(Environment::getPublicPath(), '/').'/'.ltrim((string) $resourceFile->getPublicUrl(), '/'),
-        );
+        $absoluteFilePath = $resourceFile->getForLocalProcessing(false);
 
         if (!$this->backupService->restore($backupPath, $absoluteFilePath)) {
             // Only forget the reference once the backup is confirmed gone; a
@@ -72,7 +69,8 @@ class RestoreService implements SingletonInterface
             return false;
         }
 
-        $this->fileRepository->updateCompressionStatus($fileUid, false, '', '');
+        // "Not yet processed" would make the next run compress the file again and undo the restore.
+        $this->fileRepository->updateCompressionSkipped($fileUid, 'restored from backup, excluded from automatic compression');
         $this->fileRepository->updateBackupPath($fileUid, '');
 
         // The restored bytes differ from what FAL last indexed (size, hash);

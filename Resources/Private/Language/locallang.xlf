@@ -81,8 +81,11 @@
 			<trans-unit id="pngQuality">
 				<source>PNG Quality (1-100): Quality setting for local PNG compression (pngquant)</source>
 			</trans-unit>
+			<trans-unit id="allowLossyPng">
+				<source>Allow lossy PNG: Let local-tools also try pngquant and keep the smallest result. Turn off for strictly lossless PNG output</source>
+			</trans-unit>
 			<trans-unit id="webpQuality">
-				<source>WebP Quality (1-100): Quality setting for local WebP compression</source>
+				<source>WebP Quality (1-100): Quality setting for local WebP compression. Lossless WebP stays lossless and lossy WebP is skipped, so it only applies to unrecognised files</source>
 			</trans-unit>
 			<trans-unit id="commandTimeout">
 				<source>Command Timeout (seconds): Timeout for external tool invocations (local-tools/local-basic providers) and total time limit per TinyPNG API request, including the transfer</source>

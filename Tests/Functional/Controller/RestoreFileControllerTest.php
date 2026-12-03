@@ -109,7 +109,7 @@ final class RestoreFileControllerTest extends FunctionalTestCase
 
         $storageUid = $this->createLocalTestStorage();
         $this->writeRealFile('photo.jpg', 'compressed-bytes');
-        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $backupRelativePath = $storageUid.'/'.str_repeat('c', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'original-bytes');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
 
@@ -133,7 +133,7 @@ final class RestoreFileControllerTest extends FunctionalTestCase
 
         $storageUid = $this->createLocalTestStorage();
         $this->writeRealFile('photo.jpg', 'compressed-bytes');
-        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $backupRelativePath = $storageUid.'/'.str_repeat('c', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'original-bytes');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
 
