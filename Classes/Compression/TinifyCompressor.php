@@ -238,7 +238,6 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
             $this->assureFileExists($file);
             $originalFileSize = (int) $file->getSize();
             $filePath = $this->getAbsoluteFilePath($file);
-            $this->maybeBackupOriginal($file, $filePath);
             /** @var \Tinify\Source $source */
             $source = \Tinify\fromFile($filePath);
             $source = $this->applyPreserveOptions($source);
@@ -258,6 +257,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 return CompressionOutcome::Skipped;
             }
 
+            $this->maybeBackupOriginal($file, $filePath);
             $result->toFile($filePath);
 
             $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, '', $originalFileSize, $newFileSize);

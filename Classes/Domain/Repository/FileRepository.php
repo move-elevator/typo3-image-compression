@@ -264,7 +264,8 @@ class FileRepository extends Repository
      *
      * Distinct from `updateCompressionStatus(..., compressed: false, ...)`,
      * which means "not yet processed" and would otherwise cause the file to
-     * be retried on every batch run.
+     * be retried on every batch run. Also used after a restore, so the result of
+     * a compression that was undone is cleared as well.
      */
     public function updateCompressionSkipped(int $fileUid, string $compressInfo): void
     {
@@ -277,6 +278,11 @@ class FileRepository extends Repository
                 'compress_skipped' => 1,
                 'compress_error' => '',
                 'compress_info' => $compressInfo,
+                'compress_provider' => '',
+                'compress_tool' => '',
+                'compress_original_size' => 0,
+                'compress_size' => 0,
+                'compress_tstamp' => 0,
             ],
             ['uid' => $fileUid],
         );

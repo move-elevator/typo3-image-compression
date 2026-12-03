@@ -64,7 +64,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
 
         $row = $this->getConnectionPool()
             ->getQueryBuilderForTable('sys_file')
-            ->select('compressed', 'compress_error', 'backup_path')
+            ->select('compressed', 'compress_skipped', 'compress_error', 'backup_path')
             ->from('sys_file')
             ->where('uid = '.$fileUid)
             ->executeQuery()
@@ -72,6 +72,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
 
         self::assertNotFalse($row);
         self::assertSame(0, (int) $row['compressed']);
+        self::assertSame(1, (int) $row['compress_skipped'], 'A restored file must not be picked up by the next compression run.');
         self::assertSame('', (string) $row['compress_error']);
         self::assertSame('', (string) $row['backup_path']);
     }

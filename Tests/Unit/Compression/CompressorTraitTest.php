@@ -68,7 +68,7 @@ interface CompressorTraitTestSubject
      *
      * @return array{originalSize: int, newSize: int, replaced: bool}|null
      */
-    public function compressToTempAndReplace(string $filePath, callable $optimize): ?array;
+    public function compressToTempAndReplace(File $file, string $filePath, callable $optimize): ?array;
 }
 
 /**
@@ -509,6 +509,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $result = $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -537,6 +538,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -557,6 +559,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -568,6 +571,62 @@ final class CompressorTraitTest extends TestCase
 
         self::assertNotNull($capturedTempPath);
         self::assertFileDoesNotExist($capturedTempPath);
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceBacksUpTheOriginalRightBeforeItIsReplaced(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+        $contentAtBackupTime = null;
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->backupServiceMock->expects(self::once())->method('backup')->with($fileMock, $tmpFile)->willReturnCallback(
+            static function () use ($tmpFile, &$contentAtBackupTime): string {
+                $contentAtBackupTime = file_get_contents($tmpFile);
+
+                return '1/hash.png';
+            },
+        );
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '1/hash.png');
+
+        $this->subject->compressToTempAndReplace($fileMock, $tmpFile, static function (string $tempPath): bool {
+            file_put_contents($tempPath, 'x');
+
+            return true;
+        });
+
+        self::assertSame('original-bytes', $contentAtBackupTime);
+        self::assertSame('x', file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceCreatesNoBackupWhenTheOptimizationFails(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => false);
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceCreatesNoBackupWhenTheResultIsTooSmallASaving(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(50);
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => true);
+
+        self::assertNotNull($result);
+        self::assertFalse($result['replaced']);
     }
 
     private function createTmpFile(string $content, string $suffix = '.png'): string

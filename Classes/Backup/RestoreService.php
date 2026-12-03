@@ -72,7 +72,8 @@ class RestoreService implements SingletonInterface
             return false;
         }
 
-        $this->fileRepository->updateCompressionStatus($fileUid, false, '', '');
+        // "Not yet processed" would make the next run compress the file again and undo the restore.
+        $this->fileRepository->updateCompressionSkipped($fileUid, 'restored from backup, excluded from automatic compression');
         $this->fileRepository->updateBackupPath($fileUid, '');
 
         // The restored bytes differ from what FAL last indexed (size, hash);

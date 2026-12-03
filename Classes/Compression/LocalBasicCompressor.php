@@ -140,7 +140,6 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
 
         $originalFileSize = (int) filesize($filePath);
         $processor = $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor'] ?? 'ImageMagick';
-        $this->maybeBackupOriginal($file, $filePath);
         $quality = $beforeEvent->getJpegQuality();
         $sourceQuality = $this->detectSourceJpegQuality($filePath);
 
@@ -159,6 +158,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
         }
 
         $outcome = $this->compressToTempAndReplace(
+            $file,
             $filePath,
             fn (string $tempPath): bool => $this->compressWithGraphicsProcessor($tempPath, $mimeType, $quality),
         );

@@ -169,11 +169,13 @@ trait CompressorTrait
      * `--ext .png`, would otherwise write their result to a different,
      * never-checked sibling path and leave the temp file itself untouched.
      *
+     * The backup is taken here, once the result is known to replace the original.
+     *
      * @param callable(string $tempPath): bool $optimize Mutates the file at the given temp path in place, returns whether the tool succeeded
      *
      * @return array{originalSize: int, newSize: int, replaced: bool}|null Null when the optimize step itself failed or the temp file could not be created
      */
-    protected function compressToTempAndReplace(string $filePath, callable $optimize): ?array
+    protected function compressToTempAndReplace(File $file, string $filePath, callable $optimize): ?array
     {
         $originalSize = (int) filesize($filePath);
         $extension = pathinfo($filePath, \PATHINFO_EXTENSION);
@@ -197,6 +199,8 @@ trait CompressorTrait
             if (!$this->meetsMinimumSaving($originalSize, $newSize)) {
                 return ['originalSize' => $originalSize, 'newSize' => $newSize, 'replaced' => false];
             }
+
+            $this->maybeBackupOriginal($file, $filePath);
 
             if (!rename($tempPath, $filePath)) {
                 return null;

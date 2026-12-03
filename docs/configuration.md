@@ -90,7 +90,7 @@ Support depends on the provider:
 
 Name: `enableBackup`, `backupRetentionDays` · Type: bool, int (days) · Default: `false`, `30`
 
-When `enableBackup` is on, the original file is copied outside FAL (`var/image_compression/backup/`) before every compression, so it can be [restored](usage.md#backup--restore) later. `backupRetentionDays` controls how long backups are kept before `imagecompression:pruneBackups` deletes them; `0` keeps them indefinitely.
+When `enableBackup` is on, the original file is copied outside FAL (`var/image_compression/backup/`) right before a compressed version replaces it, so it can be [restored](usage.md#backup--restore) later. `backupRetentionDays` controls how long backups are kept before `imagecompression:pruneBackups` deletes them; `0` keeps them indefinitely.
 
 ## `commandTimeout`
 

@@ -146,8 +146,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         }
 
         $qualityOverride = $this->resolveQualityForTool($tool, $beforeEvent);
-        $this->maybeBackupOriginal($file, $filePath);
         $outcome = $this->compressToTempAndReplace(
+            $file,
             $filePath,
             fn (string $tempPath): bool => $this->executeOptimization($tool, $tempPath, $qualityOverride),
         );
