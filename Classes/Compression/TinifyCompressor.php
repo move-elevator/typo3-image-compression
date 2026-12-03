@@ -238,7 +238,6 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
             $this->assureFileExists($file);
             $originalFileSize = (int) $file->getSize();
             $filePath = $this->getAbsoluteFilePath($file);
-            $this->maybeBackupOriginal($file, $filePath);
             /** @var \Tinify\Source $source */
             $source = \Tinify\fromFile($filePath);
             $source = $this->applyPreserveOptions($source);
@@ -248,7 +247,8 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
             // "content-length" response header): it reflects the exact bytes
             // that would be written and does not depend on that header being
             // present.
-            $newFileSize = strlen($result->toBuffer());
+            $buffer = $result->toBuffer();
+            $newFileSize = strlen($buffer);
 
             if (!$this->meetsMinimumSaving($originalFileSize, $newFileSize)) {
                 $compressInfo = $this->buildSkippedInfo(self::PROVIDER_IDENTIFIER, $originalFileSize);
@@ -258,7 +258,9 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 return CompressionOutcome::Skipped;
             }
 
-            $result->toFile($filePath);
+            if (!$this->replaceWithResult($file, $filePath, $buffer)) {
+                throw new RuntimeException(Configuration::EXT_NAME.': Could not write the compressed file: '.$filePath, 1764700301);
+            }
 
             $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, '', $originalFileSize, $newFileSize);
             $this->updateFileInformation($file);
@@ -432,6 +434,30 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
     }
 
     /**
+     * Writes the result next to the original and renames it into place, so
+     * an interrupted write (full disk, killed process) cannot leave a
+     * truncated original. The backup is taken once the result is complete.
+     */
+    private function replaceWithResult(File $file, string $filePath, string $buffer): bool
+    {
+        $tempPath = $this->buildTempPath($filePath);
+
+        try {
+            if (false === file_put_contents($tempPath, $buffer)) {
+                return false;
+            }
+
+            $this->maybeBackupOriginal($file, $filePath);
+
+            return $this->replaceFile($tempPath, $filePath);
+        } finally {
+            if (file_exists($tempPath)) {
+                unlink($tempPath);
+            }
+        }
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $files
      */
     private function hasLocalStorageFile(array $files): bool
@@ -492,6 +518,8 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
         }
 
         if (false === in_array(mime_content_type($filePath), $this->extensionConfiguration->getMimeTypes(), true)) {
+            $this->fileProcessedRepository->updateCompressState($fileId, 0, 'unsupported MIME type');
+
             return;
         }
 

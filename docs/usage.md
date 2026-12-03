@@ -22,7 +22,7 @@ With that in place, run `vendor/bin/typo3 messenger:consume doctrine` (typically
 vendor/bin/typo3 imagecompression:compressImages [<limit>] [-p|--include-processed] [-r|--retry-errors] [-d|--dry-run] [-s|--storage=<uid>] [--folder=<path>]
 ```
 
-Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. The page cache is flushed once per run, only if at least one file was compressed. The run's summary reports compressed, skipped (excluded folder, unsupported MIME type, no local tool available, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
+Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. Only MIME types that the active provider can handle are selected. A file that cannot be compressed (missing, empty or rejected by the tool) is recorded as failed and not selected again until `--retry-errors`. The page cache is flushed once per run, only if at least one file was compressed. The run's summary reports compressed, skipped (excluded folder, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
 
 ```bash
 # Compress up to 100 original images (default)
@@ -39,7 +39,7 @@ vendor/bin/typo3 imagecompression:compressImages 50
 
 ### `--include-processed`, `-p`
 
-Also compress processed files (thumbnails, crops, etc.), in addition to originals. Omit this flag to save API quota: processed files are regenerated from already-compressed originals anyway.
+Also compress processed files (thumbnails, crops, etc.), in addition to originals. Omit this flag to save API quota: processed files are regenerated from already-compressed originals anyway. Originals are compressed first, processed files get the remaining limit. Compressing an original deletes its processed files, so they are not compressed twice.
 
 ```bash
 vendor/bin/typo3 imagecompression:compressImages --include-processed
@@ -67,7 +67,7 @@ vendor/bin/typo3 imagecompression:compressImages 200 --include-processed --retry
 
 ## Backup & restore
 
-Compression overwrites the original file in place. Enable [`enableBackup`](configuration.md#backup--restore) to keep a copy outside FAL (`var/image_compression/backup/`, not indexed, not shown in the file list) before every compression, so it can be restored later.
+Compression overwrites the original file in place. Enable [`enableBackup`](configuration.md#backup--restore) to keep a copy outside FAL (`var/image_compression/backup/`, not indexed, not shown in the file list) right before a compressed version replaces it, so it can be restored later. A restored file is excluded from batch compression until it is compressed again explicitly.
 
 A "Restore original file" action appears for any file with a backup, in two places: the file list's right-click context menu (List and Grid/Tiles view, all supported TYPO3 versions) and, on TYPO3 v12.4/v13.4, the List-view row's "More options" dropdown. From the CLI:
 

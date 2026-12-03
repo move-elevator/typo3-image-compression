@@ -19,6 +19,8 @@ use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\FileFixtureTrait
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use Symfony\Component\Console\Tester\CommandTester;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 use function strlen;
@@ -51,7 +53,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
     {
         $storageUid = $this->createLocalTestStorage();
         $this->writeRealFile('photo.jpg', 'compressed-bytes');
-        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $backupRelativePath = $storageUid.'/'.str_repeat('c', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'original-bytes');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
 
@@ -64,7 +66,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
 
         $row = $this->getConnectionPool()
             ->getQueryBuilderForTable('sys_file')
-            ->select('compressed', 'compress_error', 'backup_path')
+            ->select('compressed', 'compress_skipped', 'compress_error', 'backup_path')
             ->from('sys_file')
             ->where('uid = '.$fileUid)
             ->executeQuery()
@@ -72,8 +74,27 @@ final class RestoreImageCommandTest extends FunctionalTestCase
 
         self::assertNotFalse($row);
         self::assertSame(0, (int) $row['compressed']);
+        self::assertSame(1, (int) $row['compress_skipped'], 'A restored file must not be picked up by the next compression run.');
         self::assertSame('', (string) $row['compress_error']);
         self::assertSame('', (string) $row['backup_path']);
+    }
+
+    #[Test]
+    public function executeRestoresFileOnNonPublicStorageWithAbsoluteBasePath(): void
+    {
+        $storageDirectory = Environment::getProjectPath().'/external-storage/';
+        GeneralUtility::mkdir_deep($storageDirectory);
+        $storageUid = $this->get(StorageRepository::class)->createLocalStorage('External storage', $storageDirectory, 'absolute');
+        $this->getConnectionPool()->getConnectionForTable('sys_file_storage')->update('sys_file_storage', ['is_public' => 0], ['uid' => $storageUid]);
+        GeneralUtility::writeFile($storageDirectory.'photo.jpg', 'compressed-bytes');
+        $backupRelativePath = $storageUid.'/'.str_repeat('d', 64).'.jpg';
+        $this->writeBackupFile($backupRelativePath, 'original-bytes');
+        $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
+
+        $this->commandTester->execute(['uid' => $fileUid]);
+
+        self::assertStringContainsString('Restored: 1, Failed: 0', $this->commandTester->getDisplay());
+        self::assertSame('original-bytes', file_get_contents($storageDirectory.'photo.jpg'));
     }
 
     #[Test]
@@ -81,7 +102,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
     {
         $storageUid = $this->createLocalTestStorage();
         $this->writeRealFile('photo.jpg', 'compressed-bytes');
-        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $backupRelativePath = $storageUid.'/'.str_repeat('c', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'a-different-length-original');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
 
@@ -106,10 +127,10 @@ final class RestoreImageCommandTest extends FunctionalTestCase
         $storageUid = $this->createLocalTestStorage();
         $this->writeRealFile('a.jpg', 'compressed-a');
         $this->writeRealFile('b.jpg', 'compressed-b');
-        $this->writeBackupFile($storageUid.'/a-hash.jpg', 'original-a');
-        $this->writeBackupFile($storageUid.'/b-hash.jpg', 'original-b');
-        $this->importSysFileRow($storageUid, '/a.jpg', 'a.jpg', $storageUid.'/a-hash.jpg');
-        $this->importSysFileRow($storageUid, '/b.jpg', 'b.jpg', $storageUid.'/b-hash.jpg');
+        $this->writeBackupFile($storageUid.'/'.str_repeat('a', 64).'.jpg', 'original-a');
+        $this->writeBackupFile($storageUid.'/'.str_repeat('b', 64).'.jpg', 'original-b');
+        $this->importSysFileRow($storageUid, '/a.jpg', 'a.jpg', $storageUid.'/'.str_repeat('a', 64).'.jpg');
+        $this->importSysFileRow($storageUid, '/b.jpg', 'b.jpg', $storageUid.'/'.str_repeat('b', 64).'.jpg');
 
         $this->commandTester->execute(['--all' => true]);
 

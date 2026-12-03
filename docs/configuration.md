@@ -9,7 +9,7 @@ Each option below lists its internal key, type, and default.
 | Provider | Tools | Compression | Cost | Best for |
 |----------|-------|-------------|------|----------|
 | [`tinify`](#tinify-tinypng-api) | TinyPNG API | ~70–80% | API quota | Production, best quality |
-| [`local-tools`](#local-tools-optimized-tools) | jpegoptim, optipng, pngquant, gifsicle, cwebp, avifenc | ~50–60% | Free | Self-hosted, no API costs |
+| [`local-tools`](#local-tools-optimized-tools) | jpegoptim, optipng, pngquant, gifsicle, cwebp | ~50–60% | Free | Self-hosted, no API costs |
 | [`local-basic`](#local-basic-imagemagick--graphicsmagick) | ImageMagick / GraphicsMagick | ~30–40% | Free | JPEG only, quick setup |
 
 **Provider** also accepts a comma-separated, ordered list for fallback: `tinify,local-tools` uses `tinify` first, falling back to `local-tools` for a MIME type `tinify` cannot handle or once the TinyPNG quota is exhausted. A single value, the default, behaves exactly as before.
@@ -29,10 +29,10 @@ Install the required tools on your server:
 
 ```bash
 # Debian/Ubuntu
-apt install jpegoptim optipng pngquant gifsicle webp libavif-bin
+apt install jpegoptim optipng pngquant gifsicle webp
 
 # macOS (Homebrew)
-brew install jpegoptim optipng pngquant gifsicle webp libavif
+brew install jpegoptim optipng pngquant gifsicle webp
 ```
 
 Set **Provider** to `local-tools`. The extension auto-detects available tools per file's MIME type and skips a file if no matching tool is installed:
@@ -42,8 +42,11 @@ Set **Provider** to `local-tools`. The extension auto-detects available tools pe
 | `image/jpeg` | `jpegoptim` |
 | `image/png` | `optipng` and `pngquant`, the smallest result is kept |
 | `image/gif` | `gifsicle` |
-| `image/webp` | `cwebp` |
-| `image/avif` | `avifenc` |
+| `image/webp` | `cwebp`, lossless files only |
+
+`image/avif` is not supported by `local-tools`: `avifenc` cannot read AVIF input. Use `tinify` for AVIF files.
+
+Lossless WebP is re-encoded losslessly (`-lossless -z 9`, colour profile and metadata are kept). Lossy and animated WebP are skipped and recorded as such: `cwebp` cannot read animations, and re-encoding a lossy file rarely saves anything. Use `tinify` if those need compressing.
 
 ### `local-basic` (ImageMagick / GraphicsMagick)
 
@@ -55,10 +58,7 @@ Only `image/jpeg` is compressed. PNG and GIF are intentionally excluded: ImageMa
 
 Name: `jpegQuality`, `pngQuality`, `webpQuality` · Type: int (1–100) · Default: `85`, `85`, `80`
 
-Quality for local compression (`local-tools` and `local-basic`), applied independently per format.
-
-> [!NOTE]
-> `avifenc` has no dedicated quality setting: AVIF compression reuses `webpQuality`.
+Quality for local compression (`local-tools` and `local-basic`), applied independently per format. `webpQuality` has no effect on lossless WebP, which is re-encoded losslessly.
 
 ## `allowLossyPng`
 
@@ -98,7 +98,7 @@ Support depends on the provider:
 
 Name: `enableBackup`, `backupRetentionDays` · Type: bool, int (days) · Default: `false`, `30`
 
-When `enableBackup` is on, the original file is copied outside FAL (`var/image_compression/backup/`) before every compression, so it can be [restored](usage.md#backup--restore) later. `backupRetentionDays` controls how long backups are kept before `imagecompression:pruneBackups` deletes them; `0` keeps them indefinitely.
+When `enableBackup` is on, the original file is copied outside FAL (`var/image_compression/backup/`) right before a compressed version replaces it, so it can be [restored](usage.md#backup--restore) later. `backupRetentionDays` controls how long backups are kept before `imagecompression:pruneBackups` deletes them; `0` keeps them indefinitely.
 
 ## `commandTimeout`
 
@@ -110,7 +110,7 @@ For local providers, limits how long an external tool invocation (`jpegoptim`, `
 
 Name: `mimeTypes` · Type: comma-separated string · Default: `image/avif,image/jpeg,image/png,image/webp`
 
-Which MIME types are eligible for compression, checked by every provider before it touches a file. **GIF is not in the default list** even though `local-tools` can compress it via `gifsicle` — add `image/gif` explicitly if you want GIFs compressed.
+Which MIME types are eligible for compression, checked by every provider before it touches a file. **GIF is not in the default list** even though `local-tools` can compress it via `gifsicle` — add `image/gif` explicitly if you want GIFs compressed. `image/avif` is only handled by `tinify`, the other providers skip it.
 
 ## `excludeFolders`
 
