@@ -119,3 +119,66 @@ parameters:
 		-
 			message: '#Cognitive complexity for .+::compress\(\)" is \d+, keep it under 10#'
 			path: ../../Classes/Compression/TinifyCompressor.php
+		# shipmonk/dead-code-detector knows a method that overrides a vendor method is called by the
+		# framework, but only for classes below the vendor directory of this project. TYPO3, Symfony
+		# Console and PHPUnit live in the extension's own vendor directory (this project cannot require
+		# them next to the root `replace`), and `--autoload-file` with it breaks on the php-parser
+		# version of the root install. These are the framework entry points.
+		-
+			identifier: shipmonk.deadMethod
+			message: '#::(setUp|tearDown)$#'
+			path: ../../Tests/Unit
+		-
+			identifier: shipmonk.deadMethod
+			message: '#(CompressImageCommand|PruneBackupsCommand|RestoreImageCommand)::(configure|execute)$#'
+			path: ../../Classes/Command
+		-
+			identifier: shipmonk.deadMethod
+			message: '#CompressionColumnsUpgradeWizard::(getTitle|getDescription|updateNecessary|executeUpdate|getPrerequisites)$#'
+			path: ../../Classes/Updates/CompressionColumnsUpgradeWizard.php
+		-
+			identifier: shipmonk.deadMethod
+			message: '#CompressionStatusProvider::(getLabel|getStatus)$#'
+			path: ../../Classes/Report/CompressionStatusProvider.php
+		-
+			identifier: shipmonk.deadMethod
+			message: '#RestoreButton::getType$#'
+			path: ../../Classes/Backend/RestoreButton.php
+		-
+			identifier: shipmonk.deadMethod
+			message: '#FileStorageRepository::createQuery$#'
+			path: ../../Classes/Domain/Repository/FileStorageRepository.php
+		-
+			identifier: shipmonk.deadMethod
+			message: '#FakeTinifyClient::request$#'
+			path: ../../Tests/Unit/Compression/Fixtures/FakeTinifyClient.php
+		# Public setters of the Extbase model that nothing in this extension calls. The DataMapper writes the
+		# properties directly, so they are only API for code that builds or changes the model.
+		-
+			identifier: shipmonk.deadMethod
+			message: '#Model\\File::(setCompressSkipped|setCompressInfo|setBackupPath)$#'
+			path: ../../Classes/Domain/Model/File.php
+		# Extbase reads `$objectType` through reflection to find the model of a repository.
+		-
+			identifier: shipmonk.deadProperty.neverRead
+			message: '#FileRepository::\$objectType#'
+			path: ../../Classes/Domain/Repository/FileRepository.php
+		# These tests put mocks into TYPO3's singleton and instance registries and set $GLOBALS entries
+		# that the ttt attributes cannot express (an attribute takes a class name or a value, not a
+		# prepared mock). Every one is undone in tearDown() with GeneralUtility::purgeInstances() or
+		# by the test's own restore, so the state does not leak between tests.
+		-
+			identifier: ttt.directGlobalState
+			paths:
+				- ../../Tests/Unit/Backup/BackupServiceTest.php
+				- ../../Tests/Unit/Compression/CompressorTraitTest.php
+				- ../../Tests/Unit/Compression/FlashMessageTraitTest.php
+				- ../../Tests/Unit/Compression/LocalBasicCompressorTest.php
+				- ../../Tests/Unit/Compression/LocalToolsCompressorTest.php
+				- ../../Tests/Unit/Compression/TinifyCompressorTest.php
+				- ../../Tests/Unit/Configuration/ExtensionConfigurationTest.php
+				- ../../Tests/Unit/ContextMenu/ItemProviders/RestoreFileProviderTest.php
+				- ../../Tests/Unit/Controller/RestoreFileControllerTest.php
+				- ../../Tests/Unit/EventListener/AfterFileListRenderedTest.php
+				- ../../Tests/Unit/EventListener/SystemInformationToolbarTest.php
+				- ../../Tests/Unit/Utility/CompressionResultHandlerTest.php

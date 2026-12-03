@@ -78,6 +78,8 @@ CI runs the shared `tests-typo3` workflow on TYPO3 12.4, 13.4 and 14.3, PHP 8.2 
 - Secret scanning ignores are listed in `.gitleaksignore`
 - Read the current time from the TYPO3 date aspect. `BackupService` and `Domain\Repository\FileRepository` take `Context $context = new Context()` as last constructor argument, `CompressorTrait` resolves it with `GeneralUtility::makeInstance(Context::class)`. `time()`, `date()` without a timestamp and `new DateTimeImmutable()` without an argument are disallowed in `Classes/` by `konradmichalik/phpstan-typo3-preset`, tests are exempt. Tests that reach this code need `#[FreezeTime('now')]` from `konradmichalik/ttt`, otherwise TYPO3 reports `Undefined global variable $EXEC_TIME`
 - Exception codes are checked by `konradmichalik/phpstan-exception-codes`: every `throw` needs a code between `1000000000` and `2147483647`, and a code is thrown in one place only
+- Dead code is found by `shipmonk/dead-code-detector` with `konradmichalik/phpstan-typo3-dead-code`, which knows the TYPO3 entry points. A public member kept for other packages gets `@api` in its PHPDoc. Framework overrides are ignored in `Tests/CGL/phpstan-baseline.neon`, because TYPO3, Symfony and PHPUnit are not in the vendor directory of `Tests/CGL`. After a change to configuration, `Services.yaml` or templates alone run `vendor/bin/phpstan clear-result-cache` there first
+- Tests change global state through the `konradmichalik/ttt` attributes. Its PHPStan rule `ttt.directGlobalState` is loaded from the root `vendor/` (the `autoload` entry in `Tests/CGL/composer.json`, ttt cannot be required there next to the root `replace`). Existing direct changes with mocks are ignored in the baseline, new tests use the attributes
 
 ## Git workflow
 

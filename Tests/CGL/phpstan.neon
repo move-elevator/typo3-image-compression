@@ -1,5 +1,8 @@
 includes:
 	- %rootDir%/../../konradmichalik/phpstan-typo3-preset/phpstan.neon.dist
+	- %rootDir%/../../shipmonk/dead-code-detector/rules.neon
+	- %rootDir%/../../konradmichalik/phpstan-typo3-dead-code/rules.neon
+	- ../../vendor/konradmichalik/ttt/extension.neon
 	- phpstan-baseline.neon
 
 parameters:
@@ -11,10 +14,18 @@ parameters:
 		- ../../Classes
 		- ../../Configuration
 		- ../../Resources
+		- ../../ext_localconf.php
 		- ../../Tests/Unit
 
 	excludePaths:
 		- ../../.Build (?)
+
+	shipmonkDeadCode:
+		usageProviders:
+			phpunit:
+				enabled: true
+			symfony:
+				enabled: true
 
 	type_coverage:
 		constant: 0 # TODO: Set to 100, when PHP 8.3 is minimum requirement
