@@ -40,7 +40,7 @@ Set **Provider** to `local-tools`. The extension auto-detects available tools pe
 | MIME type | Tool |
 |-----------|------|
 | `image/jpeg` | `jpegoptim` |
-| `image/png` | `optipng`, falling back to `pngquant` |
+| `image/png` | `optipng` and `pngquant`, the smallest result is kept |
 | `image/gif` | `gifsicle` |
 | `image/webp` | `cwebp`, lossless files only |
 
@@ -59,6 +59,14 @@ Only `image/jpeg` is compressed. PNG and GIF are intentionally excluded: ImageMa
 Name: `jpegQuality`, `pngQuality`, `webpQuality` · Type: int (1–100) · Default: `85`, `85`, `80`
 
 Quality for local compression (`local-tools` and `local-basic`), applied independently per format. `webpQuality` has no effect on lossless WebP, which is re-encoded losslessly.
+
+## `allowLossyPng`
+
+Name: `allowLossyPng` · Type: bool · Default: `true`
+
+With `local-tools`, PNG files are processed by every installed tool (lossless `optipng`, lossy `pngquant`), each on its own copy, and the smallest result replaces the file. Lossless optimisation saves little on photographic PNGs, `pngquant` often saves two thirds. On flat graphics `optipng` can be smaller. `pngQuality` sets the range `pngquant` aims for.
+
+Set it to `false` if PNG output has to stay lossless: only `optipng` runs then, and `pngQuality` has no effect. Every tool gets its own `commandTimeout`, and `pngquant` strips metadata like `optipng` does.
 
 ## `minimumSavingPercent`
 
@@ -135,6 +143,7 @@ $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['typo3_image_compression'] = [
     'mimeTypes' => 'image/avif,image/jpeg,image/png,image/webp',
     'jpegQuality' => 85,
     'pngQuality' => 85,
+    'allowLossyPng' => true,
     'webpQuality' => 80,
     'minimumSavingPercent' => 5,
     'preserveCopyright' => false,

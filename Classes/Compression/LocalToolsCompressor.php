@@ -55,6 +55,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         'svgo' => ['--quiet'],
     ];
 
+    private const PNGQUANT_SKIP_EXIT_CODES = [98, 99];
+
     /**
      * Maps MIME types to their preferred tools (in order of preference).
      */
@@ -143,11 +145,13 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
             return CompressionOutcome::Skipped;
         }
 
-        $qualityOverride = $this->resolveQualityForTool($tool, $beforeEvent);
+        $qualityOverride = $this->resolveQualityForMimeType($mimeType, $beforeEvent);
         $outcome = $this->compressToTempAndReplace(
             $file,
             $filePath,
-            fn (string $tempPath): bool => $this->executeOptimization($tool, $tempPath, $qualityOverride),
+            function (string $tempPath) use ($mimeType, &$tool, $qualityOverride): bool {
+                return $this->optimize($mimeType, $tool, $tempPath, $qualityOverride);
+            },
         );
 
         if (null === $outcome) {
@@ -285,7 +289,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
             return;
         }
 
-        if ($this->executeOptimization($tool, $filePath)) {
+        if ($this->optimize($mimeType, $tool, $filePath)) {
             $this->fileProcessedRepository->updateCompressState($fileId);
         } else {
             $this->fileProcessedRepository->updateCompressState($fileId, 0, 'compression tool failed');
@@ -334,9 +338,56 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
 
     protected function getBestToolForMimeType(string $mimeType): ?string
     {
+        // The tools that may run, so a disabled lossy tool does not make PNG look supported.
+        if ('image/png' === $mimeType) {
+            return $this->getPngTools()[0] ?? null;
+        }
+
         $tools = self::MIME_TYPE_TOOLS[$mimeType] ?? [];
 
         return $this->toolDetection->getFirstAvailable($tools);
+    }
+
+    /**
+     * Runs the tool for the MIME type on $path. PNG tries every available
+     * tool and keeps the smallest result, $tool then names the winner.
+     */
+    protected function optimize(string $mimeType, string &$tool, string $path, ?int $qualityOverride = null): bool
+    {
+        if ('image/png' !== $mimeType) {
+            return $this->executeOptimization($tool, $path, $qualityOverride);
+        }
+
+        return $this->optimizePng($path, $qualityOverride, $tool);
+    }
+
+    /**
+     * $winner names the tool whose result was kept.
+     */
+    protected function optimizePng(string $path, ?int $qualityOverride, string &$winner): bool
+    {
+        $result = SmallestPngResult::pick(
+            $path,
+            $this->getPngTools(),
+            fn (string $tool, string $copy): bool => $this->executeOptimization($tool, $copy, $qualityOverride),
+        );
+        $winner = $result['winner'] ?? $winner;
+
+        return $result['ran'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function getPngTools(): array
+    {
+        $tools = array_filter(
+            self::MIME_TYPE_TOOLS['image/png'],
+            fn (string $tool): bool => $this->toolDetection->isAvailable($tool)
+                && ($this->extensionConfiguration->isLossyPngAllowed() || 'pngquant' !== $tool),
+        );
+
+        return array_values($tools);
     }
 
     protected function executeOptimization(string $tool, string $filePath, ?int $qualityOverride = null): bool
@@ -364,6 +415,13 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
             ]);
 
             return false;
+        }
+
+        // 98: the result would be larger, 99: the quality range cannot be reached. Nothing to do, not a failure.
+        if ('pngquant' === $tool && in_array($process->getExitCode(), self::PNGQUANT_SKIP_EXIT_CODES, true)) {
+            $this->logger?->debug('pngquant skipped the file', ['file' => $filePath, 'exitCode' => $process->getExitCode()]);
+
+            return true;
         }
 
         if (!$process->isSuccessful()) {
@@ -410,6 +468,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
                     max(0, ($qualityOverride ?? $this->extensionConfiguration->getPngQuality()) - 15),
                     $qualityOverride ?? $this->extensionConfiguration->getPngQuality(),
                 ),
+                '--skip-if-larger',
+                '--strip',
                 $filePath,
             ],
             'cwebp' => WebpEncoding::Lossless === WebpEncoding::fromFile($filePath)
@@ -462,15 +522,16 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
     }
 
     /**
-     * Maps a tool to the (possibly listener-adjusted) quality setting it
-     * reads. optipng/gifsicle/svgo have no quality concept and always return null.
+     * Maps a MIME type to the (possibly listener-adjusted) quality setting
+     * its tools read. By MIME type rather than by tool, because PNG tries
+     * several tools and only pngquant has a quality. gif and svg have none.
      */
-    private function resolveQualityForTool(string $tool, BeforeImageCompressionEvent $event): ?int
+    private function resolveQualityForMimeType(string $mimeType, BeforeImageCompressionEvent $event): ?int
     {
-        return match ($tool) {
-            'jpegoptim' => $event->getJpegQuality(),
-            'pngquant' => $event->getPngQuality(),
-            'cwebp' => $event->getWebpQuality(),
+        return match ($mimeType) {
+            'image/jpeg' => $event->getJpegQuality(),
+            'image/png' => $event->getPngQuality(),
+            'image/webp' => $event->getWebpQuality(),
             default => null,
         };
     }

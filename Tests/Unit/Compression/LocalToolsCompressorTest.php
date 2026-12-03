@@ -723,7 +723,6 @@ final class LocalToolsCompressorTest extends TestCase
     {
         return [
             'jpeg maps to jpegoptim' => ['image/jpeg', ['jpegoptim']],
-            'png maps to optipng and pngquant' => ['image/png', ['optipng', 'pngquant']],
             'gif maps to gifsicle' => ['image/gif', ['gifsicle']],
             'webp maps to cwebp' => ['image/webp', ['cwebp']],
             'svg maps to svgo' => ['image/svg+xml', ['svgo']],
@@ -817,7 +816,7 @@ final class LocalToolsCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getPngQuality')->willReturn(85);
 
         self::assertSame(
-            ['/usr/bin/pngquant', '--force', '--ext', '.png', '--quality', '70-85', '/tmp/example.png'],
+            ['/usr/bin/pngquant', '--force', '--ext', '.png', '--quality', '70-85', '--skip-if-larger', '--strip', '/tmp/example.png'],
             $this->invokeBuildCommand('pngquant', '/usr/bin/pngquant', '/tmp/example.png'),
         );
     }
@@ -828,7 +827,7 @@ final class LocalToolsCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getPngQuality')->willReturn(10);
 
         self::assertSame(
-            ['/usr/bin/pngquant', '--force', '--ext', '.png', '--quality', '0-10', '/tmp/example.png'],
+            ['/usr/bin/pngquant', '--force', '--ext', '.png', '--quality', '0-10', '--skip-if-larger', '--strip', '/tmp/example.png'],
             $this->invokeBuildCommand('pngquant', '/usr/bin/pngquant', '/tmp/example.png'),
         );
     }
@@ -1013,6 +1012,17 @@ final class LocalToolsCompressorTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function pngquantNothingToDoExitCodeProvider(): array
+    {
+        return [
+            'result larger than the input (98)' => [98],
+            'quality not reachable (99)' => [99],
+        ];
+    }
+
     #[Test]
     #[DataProvider('unsuitableWebpProvider')]
     public function compressSkipsAndRecordsAWebpThatCwebpWouldDamageOrCannotHandle(string $kind, string $reason): void
@@ -1067,6 +1077,158 @@ final class LocalToolsCompressorTest extends TestCase
         );
     }
 
+    #[Test]
+    #[DataProvider('pngquantNothingToDoExitCodeProvider')]
+    public function executeOptimizationTreatsPngquantsSkipExitCodesAsNothingToDoNotAsAFailure(int $exitCode): void
+    {
+        $this->toolDetectionMock->method('getToolPath')->with('pngquant')->willReturn($this->createToolScript('exit '.$exitCode));
+
+        self::assertTrue($this->invokeExecuteOptimization('pngquant', '/tmp/example.png'));
+    }
+
+    #[Test]
+    public function executeOptimizationStillTreatsOtherPngquantExitCodesAsAFailure(): void
+    {
+        $this->toolDetectionMock->method('getToolPath')->with('pngquant')->willReturn($this->createToolScript('exit 1'));
+
+        self::assertFalse($this->invokeExecuteOptimization('pngquant', '/tmp/example.png'));
+    }
+
+    #[Test]
+    public function optimizePngKeepsTheSmallestResultOfAllAvailableTools(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->arrangePngTools(optipng: 'printf AAAA > "$last"', pngquant: 'printf B > "$last"');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('B', file_get_contents($tmpFile));
+        self::assertSame('pngquant', $tool);
+        self::assertSame([], glob($tmpFile.'.*'));
+    }
+
+    #[Test]
+    public function optimizePngKeepsTheLosslessResultWhenItIsSmaller(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->arrangePngTools(optipng: 'printf A > "$last"', pngquant: 'printf BBBB > "$last"');
+
+        $tool = 'pngquant';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('A', file_get_contents($tmpFile));
+        self::assertSame('optipng', $tool);
+    }
+
+    #[Test]
+    public function optimizePngUsesTheOtherToolWhenPngquantSkipsTheFile(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->arrangePngTools(optipng: 'printf A > "$last"', pngquant: 'exit 99');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('A', file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function optimizePngLeavesTheFileAloneWhenNoToolFindsAnythingSmaller(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->arrangePngTools(optipng: 'exit 0', pngquant: 'exit 98');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('original-bytes-that-are-long', file_get_contents($tmpFile));
+        self::assertSame([], glob($tmpFile.'.*'));
+    }
+
+    #[Test]
+    public function optimizePngFailsWhenEveryToolFails(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->arrangePngTools(optipng: 'exit 1', pngquant: 'exit 1');
+
+        $tool = 'optipng';
+
+        self::assertFalse($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('original-bytes-that-are-long', file_get_contents($tmpFile));
+        self::assertSame([], glob($tmpFile.'.*'));
+    }
+
+    #[Test]
+    public function supportsPngOnlyWhenAToolThatMayRunIsInstalled(): void
+    {
+        $this->extensionConfigurationMock->method('isLossyPngAllowed')->willReturn(false);
+        $this->toolDetectionMock->method('isAvailable')->willReturnCallback(static fn (string $tool): bool => 'pngquant' === $tool);
+
+        self::assertFalse($this->subject->supports('image/png'));
+    }
+
+    #[Test]
+    public function optimizePngRemovesItsCopiesForAFileNameWithGlobCharactersAndLeavesNeighboursAlone(): void
+    {
+        $directory = sys_get_temp_dir().'/ltc_dir_'.bin2hex(random_bytes(4));
+        mkdir($directory);
+        $path = $directory.'/logo[2x]*.png';
+        $neighbour = $path.'.other.png';
+        file_put_contents($path, 'original-bytes-that-are-long');
+        file_put_contents($neighbour, 'not ours');
+        $this->arrangePngTools(optipng: 'printf A > "$last"', pngquant: 'exit 1');
+
+        $tool = 'optipng';
+        $this->invokeOptimizePng($path, $tool);
+
+        $remaining = array_values(array_diff((array) scandir($directory), ['.', '..']));
+        sort($remaining);
+        array_map(unlink(...), [$path, $neighbour]);
+        rmdir($directory);
+
+        self::assertSame(['logo[2x]*.png', 'logo[2x]*.png.other.png'], $remaining);
+    }
+
+    #[Test]
+    public function optimizePngNeverRunsPngquantWhenLossyOutputIsDisabled(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->extensionConfigurationMock->method('isLossyPngAllowed')->willReturn(false);
+        $this->toolDetectionMock->method('isAvailable')->willReturn(true);
+        $this->toolDetectionMock->expects(self::once())->method('getToolPath')->with('optipng')->willReturn($this->createToolScript('printf A > "$last"'));
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('A', file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function compressRecordsTheToolThatProducedTheSmallestPng(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes-that-are-long', '.png');
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn([]);
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/png']);
+        $this->extensionConfigurationMock->method('getPngQuality')->willReturn(85);
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
+        $this->toolDetectionMock->method('getFirstAvailable')->with(['optipng', 'pngquant'])->willReturn('optipng');
+        $this->arrangePngTools(optipng: 'printf AAAA > "$last"', pngquant: 'printf B > "$last"');
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getIdentifier')->willReturn('/user_upload/image.png');
+        $fileMock->method('getMimeType')->willReturn('image/png');
+        $fileMock->method('getForLocalProcessing')->willReturn($tmpFile);
+        $fileMock->method('getUid')->willReturn(99);
+        $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
+        GeneralUtility::addInstance(Indexer::class, $this->createMock(Indexer::class));
+
+        $this->fileRepositoryMock->expects(self::once())->method('updateCompressionStatus')
+            ->with(99, true, '', 'local-tools', 'pngquant', 28, 1);
+
+        self::assertSame(CompressionOutcome::Compressed, $this->subject->compress($fileMock));
+    }
+
     private function createExecutableSleepScript(): string
     {
         $script = sys_get_temp_dir().'/ltc_sleep_'.bin2hex(random_bytes(8)).'.sh';
@@ -1084,6 +1246,37 @@ final class LocalToolsCompressorTest extends TestCase
         $this->tmpFiles[] = $tmpFile;
 
         return $tmpFile;
+    }
+
+    private function arrangePngTools(string $optipng, string $pngquant): void
+    {
+        $this->extensionConfigurationMock->method('isLossyPngAllowed')->willReturn(true);
+        $this->toolDetectionMock->method('isAvailable')->willReturn(true);
+        $this->toolDetectionMock->method('getToolPath')->willReturnMap([
+            ['optipng', $this->createToolScript($optipng)],
+            ['pngquant', $this->createToolScript($pngquant)],
+        ]);
+    }
+
+    private function invokeOptimizePng(string $path, string &$tool): bool
+    {
+        $method = new ReflectionMethod($this->subject, 'optimizePng');
+        $arguments = [$path, null, &$tool];
+
+        return (bool) $method->invokeArgs($this->subject, $arguments);
+    }
+
+    /**
+     * A tool stand-in. Its body sees the file the tool would process as "$last".
+     */
+    private function createToolScript(string $body): string
+    {
+        $scriptPath = sys_get_temp_dir().'/ltc_tool_'.bin2hex(random_bytes(8)).'.sh';
+        file_put_contents($scriptPath, "#!/bin/sh\nfor last; do :; done\n".$body."\n");
+        chmod($scriptPath, 0o755);
+        $this->tmpFiles[] = $scriptPath;
+
+        return $scriptPath;
     }
 
     /**
