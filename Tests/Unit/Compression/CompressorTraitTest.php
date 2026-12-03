@@ -49,8 +49,6 @@ interface CompressorTraitTestSubject
 
     public function markFileAsCompressed(File $file, string $provider, string $tool, int $originalSize, int $newSize): void;
 
-    public function buildCompressInfo(string $provider, int $originalSize, int $newSize, ?string $tool = null): string;
-
     public function formatFileSize(int $bytes): string;
 
     public function resolveProcessedFilePath(ResourceStorage $storage, string $identifier): ?string;
@@ -117,7 +115,6 @@ final class CompressorTraitTest extends TestCase
                 rejectUnsupportedStorage as public;
                 getAbsoluteFilePath as public;
                 markFileAsCompressed as public;
-                buildCompressInfo as public;
                 formatFileSize as public;
                 resolveProcessedFilePath as public;
                 buildStoragePath as public;
@@ -255,39 +252,6 @@ final class CompressorTraitTest extends TestCase
             ->with(42, true, '', 'tinify', 'jpegoptim', 1024, 512);
 
         $this->subject->markFileAsCompressed($fileMock, 'tinify', 'jpegoptim', 1024, 512);
-    }
-
-    #[Test]
-    public function buildCompressInfoWithoutToolOmitsToolSegment(): void
-    {
-        $date = date('d.m.Y');
-
-        self::assertSame(
-            sprintf('tinify: 1 KB -> 512 B (-50%%) - %s', $date),
-            $this->subject->buildCompressInfo('tinify', 1024, 512),
-        );
-    }
-
-    #[Test]
-    public function buildCompressInfoWithToolIncludesToolSegment(): void
-    {
-        $date = date('d.m.Y');
-
-        self::assertSame(
-            sprintf('local-tools (jpegoptim): 1 KB -> 512 B (-50%%) - %s', $date),
-            $this->subject->buildCompressInfo('local-tools', 1024, 512, 'jpegoptim'),
-        );
-    }
-
-    #[Test]
-    public function buildCompressInfoWithEmptyStringToolOmitsToolSegment(): void
-    {
-        $date = date('d.m.Y');
-
-        self::assertSame(
-            sprintf('tinify: 1 KB -> 512 B (-50%%) - %s', $date),
-            $this->subject->buildCompressInfo('tinify', 1024, 512, ''),
-        );
     }
 
     #[Test]

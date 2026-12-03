@@ -17,7 +17,7 @@ namespace MoveElevator\Typo3ImageCompression\Compression;
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
-use MoveElevator\Typo3ImageCompression\Utility\{CompressionInfoFormatter, FileSizeFormatter};
+use MoveElevator\Typo3ImageCompression\Utility\FileSizeFormatter;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
@@ -271,26 +271,6 @@ trait CompressorTrait
         GeneralUtility::fixPermissions($filePath);
 
         return true;
-    }
-
-    /**
-     * Builds the human-readable compression info string.
-     *
-     * Presentation only: the structured `sys_file` columns are the source of
-     * truth, this is derived from them on demand instead of being persisted.
-     *
-     * @param string      $provider     Provider identifier (e.g. "tinify", "local-tools")
-     * @param int         $originalSize Original file size in bytes
-     * @param int         $newSize      New file size in bytes
-     * @param string|null $tool         Optional tool name (e.g. "jpegoptim", "ImageMagick")
-     */
-    protected function buildCompressInfo(string $provider, int $originalSize, int $newSize, ?string $tool = null): string
-    {
-        // Compression just happened, so the timestamp is known: passed
-        // explicitly rather than relying on CompressionInfoFormatter's
-        // null-timestamp default, which means "unknown" (e.g. a legacy row
-        // migrated by CompressionColumnsUpgradeWizard), not "now".
-        return CompressionInfoFormatter::format($provider, $originalSize, $newSize, $tool ?? '', GeneralUtility::makeInstance(Context::class)->getAspect('date')->getDateTime()->getTimestamp());
     }
 
     /**

@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Compression;
 
+use KonradMichalik\Ttt\Attribute\Typo3ConfVarsSentinel;
+use KonradMichalik\Ttt\Traits\ConfVarsSandbox;
 use MoveElevator\Typo3ImageCompression\Compression\TinifyHttpClient;
 use PHPUnit\Framework\Attributes\{CoversClass, DataProvider, Test};
 use PHPUnit\Framework\TestCase;
@@ -30,21 +32,11 @@ use Tinify\{Client, ConnectionException};
 #[CoversClass(TinifyHttpClient::class)]
 final class TinifyHttpClientTest extends TestCase
 {
-    private mixed $previousProxy;
+    use ConfVarsSandbox;
 
     protected function setUp(): void
     {
-        $this->previousProxy = $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] ?? null;
-        unset($GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy']);
-    }
-
-    protected function tearDown(): void
-    {
-        if (null === $this->previousProxy) {
-            unset($GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy']);
-        } else {
-            $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = $this->previousProxy;
-        }
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => Typo3ConfVarsSentinel::Unset]]);
     }
 
     /**
@@ -71,7 +63,7 @@ final class TinifyHttpClientTest extends TestCase
     #[Test]
     public function itPassesOnTheTypo3ProxyGivenAsAString(): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = 'http://proxy.example:8080';
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => 'http://proxy.example:8080']]);
 
         $options = $this->optionsOf(TinifyHttpClient::create('key', 30));
 
@@ -82,7 +74,7 @@ final class TinifyHttpClientTest extends TestCase
     #[Test]
     public function itUsesTheHttpsEntryOfAProxyArray(): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = ['http' => 'http://plain.example:3128', 'https' => 'http://secure.example:3129'];
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => ['http' => 'http://plain.example:3128', 'https' => 'http://secure.example:3129']]]);
 
         $options = $this->optionsOf(TinifyHttpClient::create('key', 30));
 
@@ -92,7 +84,7 @@ final class TinifyHttpClientTest extends TestCase
     #[Test]
     public function itDoesNotSendHttpsTrafficThroughAnHttpOnlyProxy(): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = ['http' => 'http://plain.example:3128'];
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => ['http' => 'http://plain.example:3128']]]);
 
         self::assertArrayNotHasKey(\CURLOPT_PROXY, $this->optionsOf(TinifyHttpClient::create('key', 30)));
     }
@@ -114,7 +106,7 @@ final class TinifyHttpClientTest extends TestCase
     #[DataProvider('proxySchemeProvider')]
     public function itKeepsTheTransportOfTheProxyScheme(string $proxy, int $expectedType): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = $proxy;
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => $proxy]]);
 
         self::assertSame($expectedType, $this->optionsOf(TinifyHttpClient::create('key', 30))[\CURLOPT_PROXYTYPE]);
     }
@@ -122,7 +114,7 @@ final class TinifyHttpClientTest extends TestCase
     #[Test]
     public function aPlainHttpProxyKeepsTheSdkDefaultType(): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = 'http://proxy.example:8080';
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => 'http://proxy.example:8080']]);
 
         self::assertSame(\CURLPROXY_HTTP, $this->optionsOf(TinifyHttpClient::create('key', 30))[\CURLOPT_PROXYTYPE]);
     }
@@ -145,7 +137,7 @@ final class TinifyHttpClientTest extends TestCase
     #[DataProvider('noProxyProvider')]
     public function itSkipsTheProxyForHostsOnTheNoProxyList(mixed $noProxy): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = ['https' => 'http://secure.example:3129', 'no' => $noProxy];
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => ['https' => 'http://secure.example:3129', 'no' => $noProxy]]]);
 
         self::assertArrayNotHasKey(\CURLOPT_PROXY, $this->optionsOf(TinifyHttpClient::create('key', 30)));
     }
@@ -153,7 +145,7 @@ final class TinifyHttpClientTest extends TestCase
     #[Test]
     public function itKeepsTheProxyWhenTheNoProxyListNamesOtherHosts(): void
     {
-        $GLOBALS['TYPO3_CONF_VARS']['HTTP']['proxy'] = ['https' => 'http://secure.example:3129', 'no' => ['localhost', 'example.com', 'notinify.com']];
+        $this->setTypo3ConfVars(['HTTP' => ['proxy' => ['https' => 'http://secure.example:3129', 'no' => ['localhost', 'example.com', 'notinify.com']]]]);
 
         self::assertSame('secure.example', $this->optionsOf(TinifyHttpClient::create('key', 30))[\CURLOPT_PROXY]);
     }
