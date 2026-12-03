@@ -169,7 +169,7 @@
 				<source>Compressed Size (Bytes)</source>
 			</trans-unit>
 			<trans-unit id="compress_tstamp">
-				<source>Compressed At</source>
+				<source>Last Compression Attempt</source>
 			</trans-unit>
 		</body>
 	</file>

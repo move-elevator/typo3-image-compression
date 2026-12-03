@@ -150,6 +150,30 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     }
 
     #[Test]
+    public function updateCompressStateWithAnErrorRecordsTheAttempt(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+
+        $this->subject->updateCompressState(2, 0, 'Failed');
+
+        $tstamp = $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
+            ->fetchOne('SELECT compress_tstamp FROM sys_file_processedfile WHERE uid = 2');
+        self::assertGreaterThan(0, (int) $tstamp);
+    }
+
+    #[Test]
+    public function findAllWithErrorsStartsWithTheLeastRecentlyAttempted(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+        $connection = $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile');
+        $connection->update('sys_file_processedfile', ['compress_tstamp' => 500], ['uid' => 3]);
+        $connection->update('sys_file_processedfile', ['compress_tstamp' => 100], ['uid' => 4]);
+
+        self::assertSame([4, 3], array_map(static fn (array $row): int => (int) $row['uid'], $this->subject->findAllWithErrors()));
+        self::assertSame([4], array_map(static fn (array $row): int => (int) $row['uid'], $this->subject->findAllWithErrors(1)));
+    }
+
+    #[Test]
     public function findStorageIdReturnsStorageForValidProcessedFile(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');

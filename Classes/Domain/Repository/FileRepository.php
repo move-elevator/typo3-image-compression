@@ -204,6 +204,8 @@ class FileRepository extends Repository
                 ),
             ),
         );
+        // Failed files keep their error, so without an order the same first rows would be retried on every run.
+        $query->setOrderings(['compressTstamp' => QueryInterface::ORDER_ASCENDING, 'uid' => QueryInterface::ORDER_ASCENDING]);
         $query->setLimit($limit);
 
         return $query->execute();
@@ -238,7 +240,8 @@ class FileRepository extends Repository
                 'compress_tool' => $tool,
                 'compress_original_size' => $originalSize,
                 'compress_size' => $newSize,
-                'compress_tstamp' => $compressed ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0,
+                // Also the time of a failed attempt: --retry-errors starts with the files tried least recently.
+                'compress_tstamp' => $compressed || '' !== $compressError ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0,
             ],
             ['uid' => $fileUid],
         );

@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Domain\Repository;
 
 use Doctrine\DBAL\ParameterType;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 
@@ -27,7 +28,10 @@ use TYPO3\CMS\Core\Database\Query\QueryBuilder;
  */
 class FileProcessedRepository
 {
-    public function __construct(private readonly ConnectionPool $connectionPool) {}
+    public function __construct(
+        private readonly ConnectionPool $connectionPool,
+        private readonly Context $context = new Context(),
+    ) {}
 
     public function getQueryBuilder(): QueryBuilder
     {
@@ -47,7 +51,10 @@ class FileProcessedRepository
                 $queryBuilder->expr()->isNotNull('pf.compress_error'),
                 $queryBuilder->expr()->neq('pf.compress_error', $queryBuilder->createNamedParameter('')),
                 $queryBuilder->expr()->isNotNull('pf.name'),
-            );
+            )
+            // Failed files keep their error, so without an order the same first rows would be retried on every run.
+            ->orderBy('pf.compress_tstamp', 'ASC')
+            ->addOrderBy('pf.uid', 'ASC');
 
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
@@ -88,7 +95,9 @@ class FileProcessedRepository
                 $queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($processedFileId, ParameterType::INTEGER)),
             )
             ->set('compressed', $state)
-            ->set('compress_error', $errorMessage);
+            ->set('compress_error', $errorMessage)
+            // The time of the attempt, so --retry-errors starts with the files tried least recently.
+            ->set('compress_tstamp', $state > 0 || '' !== $errorMessage ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0);
 
         $queryBuilder->executeStatement();
     }

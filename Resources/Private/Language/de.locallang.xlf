@@ -225,7 +225,7 @@
 			</trans-unit>
 			<trans-unit id="compress_tstamp">
 				<source/>
-				<target>Komprimiert am</target>
+				<target>Letzter Komprimierungsversuch</target>
 			</trans-unit>
 		</body>
 	</file>

@@ -47,7 +47,7 @@ vendor/bin/typo3 imagecompression:compressImages --include-processed
 
 ### `--retry-errors`, `-r`
 
-Retry compression for files that previously failed, clearing the error status on success.
+Retry compression for files that previously failed, clearing the error status on success. A failed attempt is recorded with its time, and files tried least recently come first, so a limit smaller than the number of failed files still gets through all of them over several runs.
 
 ```bash
 vendor/bin/typo3 imagecompression:compressImages --retry-errors

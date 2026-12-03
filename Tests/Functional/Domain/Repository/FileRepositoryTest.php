@@ -171,6 +171,21 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
+    public function findAllWithErrorsInStorageWithLimitStartsWithTheLeastRecentlyAttempted(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+        $connection = $this->getConnectionPool()->getConnectionForTable('sys_file');
+        $connection->update('sys_file', ['compress_tstamp' => 500], ['uid' => 4]);
+        $connection->update('sys_file', ['compress_tstamp' => 100], ['uid' => 7]);
+        $storage = $this->getStorage(1);
+
+        $uids = static fn (iterable $files): array => array_map(static fn ($file): int => (int) $file->getUid(), [...$files]);
+
+        self::assertSame([7, 4], $uids($this->subject->findAllWithErrorsInStorageWithLimit($storage)));
+        self::assertSame([7], $uids($this->subject->findAllWithErrorsInStorageWithLimit($storage, 1)));
+    }
+
+    #[Test]
     public function findAllWithErrorsInStorageWithLimitRespectsLimit(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
@@ -265,7 +280,7 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
-    public function updateCompressionStatusWithErrorUpdatesRow(): void
+    public function updateCompressionStatusWithErrorUpdatesRowAndRecordsTheAttempt(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
 
@@ -283,7 +298,8 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
         self::assertSame(0, (int) $row['compressed']);
         self::assertSame('boom', $row['compress_error']);
         self::assertSame('', $row['compress_provider']);
-        self::assertSame(0, (int) $row['compress_tstamp']);
+        // The time of the failed attempt, so a retry can start with the files that were tried least recently.
+        self::assertGreaterThan(0, (int) $row['compress_tstamp']);
     }
 
     #[Test]
