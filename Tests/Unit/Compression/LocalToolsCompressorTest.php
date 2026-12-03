@@ -31,6 +31,8 @@ use TYPO3\CMS\Core\Resource\{File, FileInterface, ResourceStorage, StorageReposi
 use TYPO3\CMS\Core\Resource\Index\Indexer;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
+use function strlen;
+
 /**
  * LocalToolsCompressorTest.
  *
@@ -1227,6 +1229,62 @@ final class LocalToolsCompressorTest extends TestCase
             ->with(99, true, '', 'local-tools', 'pngquant', 28, 1);
 
         self::assertSame(CompressionOutcome::Compressed, $this->subject->compress($fileMock));
+    }
+
+    /**
+     * @return array<string, array{int, string, int}>
+     */
+    public static function lossyMarginProvider(): array
+    {
+        return [
+            'lossy a byte smaller loses against the lossless result' => [99, 'optipng', 100],
+            'lossy one byte short of the margin loses' => [96, 'optipng', 100],
+            'lossy exactly at the margin wins' => [95, 'pngquant', 95],
+            'lossy clearly smaller wins' => [90, 'pngquant', 90],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('lossyMarginProvider')]
+    public function optimizePngPrefersTheLosslessResultUnlessTheLossyOneIsMeaningfullySmaller(int $lossySize, string $expectedWinner, int $expectedSize): void
+    {
+        $tmpFile = $this->createTmpFile(str_repeat('o', 200), '.png');
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
+        $this->arrangePngTools(optipng: 'head -c 100 /dev/zero > "$last"', pngquant: 'head -c '.$lossySize.' /dev/zero > "$last"');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame($expectedWinner, $tool);
+        self::assertSame($expectedSize, strlen((string) file_get_contents($tmpFile)));
+    }
+
+    #[Test]
+    public function optimizePngIgnoresALosslessResultThatWillBeRejectedForTooLittleSaving(): void
+    {
+        $tmpFile = $this->createTmpFile(str_repeat('o', 1000), '.png');
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
+        // optipng saves 4 percent, below the minimum, pngquant saves 8 percent.
+        $this->arrangePngTools(optipng: 'head -c 960 /dev/zero > "$last"', pngquant: 'head -c 920 /dev/zero > "$last"');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame('pngquant', $tool);
+        self::assertSame(920, strlen((string) file_get_contents($tmpFile)));
+    }
+
+    #[Test]
+    public function optimizePngRequiresTheMarginAgainstTheOriginalWhenNoLosslessToolHelped(): void
+    {
+        $tmpFile = $this->createTmpFile(str_repeat('o', 200), '.png');
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
+        $this->arrangePngTools(optipng: 'exit 0', pngquant: 'head -c 195 /dev/zero > "$last"');
+
+        $tool = 'optipng';
+
+        self::assertTrue($this->invokeOptimizePng($tmpFile, $tool));
+        self::assertSame(200, strlen((string) file_get_contents($tmpFile)));
     }
 
     private function createExecutableSleepScript(): string
