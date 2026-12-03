@@ -448,9 +448,15 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 return false;
             }
 
-            $this->maybeBackupOriginal($file, $filePath);
+            $backupPath = $this->createBackup($file, $filePath);
 
-            return $this->replaceFile($tempPath, $filePath);
+            if (!$this->replaceFile($tempPath, $filePath)) {
+                return false;
+            }
+
+            $this->recordBackup($file, $backupPath);
+
+            return true;
         } finally {
             if (file_exists($tempPath)) {
                 unlink($tempPath);

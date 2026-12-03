@@ -55,6 +55,11 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         'svgo' => ['--quiet'],
     ];
 
+    /**
+     * PNG tools whose result differs from the source picture.
+     */
+    private const LOSSY_PNG_TOOLS = ['pngquant'];
+
     private const PNGQUANT_SKIP_EXIT_CODES = [98, 99];
 
     /**
@@ -370,6 +375,8 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
             $path,
             $this->getPngTools(),
             fn (string $tool, string $copy): bool => $this->executeOptimization($tool, $copy, $qualityOverride),
+            self::LOSSY_PNG_TOOLS,
+            $this->extensionConfiguration->getMinimumSavingPercent(),
         );
         $winner = $result['winner'] ?? $winner;
 
@@ -384,7 +391,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         $tools = array_filter(
             self::MIME_TYPE_TOOLS['image/png'],
             fn (string $tool): bool => $this->toolDetection->isAvailable($tool)
-                && ($this->extensionConfiguration->isLossyPngAllowed() || 'pngquant' !== $tool),
+                && ($this->extensionConfiguration->isLossyPngAllowed() || !in_array($tool, self::LOSSY_PNG_TOOLS, true)),
         );
 
         return array_values($tools);
