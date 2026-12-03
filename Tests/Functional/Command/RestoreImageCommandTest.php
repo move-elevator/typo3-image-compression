@@ -19,6 +19,8 @@ use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\FileFixtureTrait
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use Symfony\Component\Console\Tester\CommandTester;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 use function strlen;
@@ -74,6 +76,24 @@ final class RestoreImageCommandTest extends FunctionalTestCase
         self::assertSame(0, (int) $row['compressed']);
         self::assertSame('', (string) $row['compress_error']);
         self::assertSame('', (string) $row['backup_path']);
+    }
+
+    #[Test]
+    public function executeRestoresFileOnNonPublicStorageWithAbsoluteBasePath(): void
+    {
+        $storageDirectory = Environment::getProjectPath().'/external-storage/';
+        GeneralUtility::mkdir_deep($storageDirectory);
+        $storageUid = $this->get(StorageRepository::class)->createLocalStorage('External storage', $storageDirectory, 'absolute');
+        $this->getConnectionPool()->getConnectionForTable('sys_file_storage')->update('sys_file_storage', ['is_public' => 0], ['uid' => $storageUid]);
+        GeneralUtility::writeFile($storageDirectory.'photo.jpg', 'compressed-bytes');
+        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $this->writeBackupFile($backupRelativePath, 'original-bytes');
+        $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
+
+        $this->commandTester->execute(['uid' => $fileUid]);
+
+        self::assertStringContainsString('Restored: 1, Failed: 0', $this->commandTester->getDisplay());
+        self::assertSame('original-bytes', file_get_contents($storageDirectory.'photo.jpg'));
     }
 
     #[Test]
