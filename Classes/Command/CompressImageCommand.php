@@ -242,14 +242,12 @@ final class CompressImageCommand extends Command
     {
         $stats = ['total' => 0, 'success' => 0, 'skipped' => 0, 'errors' => 0];
         $remaining = $limit;
-        $mimeTypes = $this->compressor instanceof MimeTypeAwareInterface
-            ? $this->compressor->getSupportedMimeTypes()
-            : null;
+        $mimeTypes = $this->resolveSelectableMimeTypes($io);
 
         $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
 
         foreach ($this->resolveStorages($storageUid) as $fileStorage) {
-            if ($remaining <= 0 || $this->aborted) {
+            if ($remaining <= 0 || $this->aborted || [] === $mimeTypes) {
                 break;
             }
 
@@ -388,7 +386,7 @@ final class CompressImageCommand extends Command
         $totalSize = 0;
         $remaining = $limit;
 
-        $preview = $this->previewOriginalFiles($byMimeType, $remaining, $retryErrors, $storageUid, $folder);
+        $preview = $this->previewOriginalFiles($io, $byMimeType, $remaining, $retryErrors, $storageUid, $folder);
         $byMimeType = $preview['byMimeType'];
         $totalCount += $preview['count'];
         $totalSize += $preview['size'];
@@ -440,19 +438,17 @@ final class CompressImageCommand extends Command
      * @throws FileDoesNotExistException
      * @throws Exception
      */
-    private function previewOriginalFiles(array $byMimeType, int $limit, bool $retryErrors, ?int $storageUid, ?string $folder): array
+    private function previewOriginalFiles(SymfonyStyle $io, array $byMimeType, int $limit, bool $retryErrors, ?int $storageUid, ?string $folder): array
     {
         $totalCount = 0;
         $totalSize = 0;
         $uids = [];
         $remaining = $limit;
         $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
-        $mimeTypes = $this->compressor instanceof MimeTypeAwareInterface
-            ? $this->compressor->getSupportedMimeTypes()
-            : null;
+        $mimeTypes = $this->resolveSelectableMimeTypes($io);
 
         foreach ($this->resolveStorages($storageUid) as $fileStorage) {
-            if ($remaining <= 0) {
+            if ($remaining <= 0 || [] === $mimeTypes) {
                 break;
             }
 
@@ -522,6 +518,27 @@ final class CompressImageCommand extends Command
             $totalCount,
             FileSizeFormatter::format($totalSize),
         ));
+    }
+
+    /**
+     * The configured MIME types the active provider can handle. Selecting
+     * anything else would pick the same files on every run and starve the
+     * rest once they fill the limit.
+     *
+     * @return string[]
+     */
+    private function resolveSelectableMimeTypes(SymfonyStyle $io): array
+    {
+        $configured = $this->compressor instanceof MimeTypeAwareInterface
+            ? $this->compressor->getSupportedMimeTypes()
+            : $this->extensionConfiguration->getMimeTypes();
+        $selectable = array_values(array_filter($configured, $this->compressor->supports(...)));
+
+        if ([] === $selectable) {
+            $io->warning('The active provider supports none of the configured MIME types, so no files are selected.');
+        }
+
+        return $selectable;
     }
 
     /**

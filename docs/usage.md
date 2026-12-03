@@ -22,7 +22,7 @@ With that in place, run `vendor/bin/typo3 messenger:consume doctrine` (typically
 vendor/bin/typo3 imagecompression:compressImages [<limit>] [-p|--include-processed] [-r|--retry-errors] [-d|--dry-run] [-s|--storage=<uid>] [--folder=<path>]
 ```
 
-Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. The page cache is flushed once per run, only if at least one file was compressed. The run's summary reports compressed, skipped (excluded folder, unsupported MIME type, no local tool available, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
+Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. Only MIME types that the active provider can handle are selected. A file that cannot be compressed (missing, empty or rejected by the tool) is recorded as failed and not selected again until `--retry-errors`. The page cache is flushed once per run, only if at least one file was compressed. The run's summary reports compressed, skipped (excluded folder, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
 
 ```bash
 # Compress up to 100 original images (default)

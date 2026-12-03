@@ -79,6 +79,38 @@ trait CompressorTrait
     }
 
     /**
+     * Records a permanent failure on the file.
+     *
+     * Persisted as an error so the CLI batch command's non-compressed query
+     * does not reselect the file on every run. `--retry-errors` selects it again.
+     */
+    protected function markFileAsFailed(File $file, string $reason): void
+    {
+        $this->fileRepository->updateCompressionStatus($file->getUid(), false, $reason);
+    }
+
+    /**
+     * Whether the file exists and has content, recording the reason on the
+     * file when it does not.
+     */
+    protected function isFileCompressibleOnDisk(File $file, string $filePath): bool
+    {
+        $reason = match (true) {
+            !file_exists($filePath) => 'file not found',
+            0 === (int) filesize($filePath) => 'filesize invalid',
+            default => null,
+        };
+
+        if (null === $reason) {
+            return true;
+        }
+
+        $this->markFileAsFailed($file, $reason);
+
+        return false;
+    }
+
+    /**
      * Checks if the file is located in an excluded folder.
      *
      * Excluded folders are configured in the extension settings and

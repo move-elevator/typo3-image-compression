@@ -984,7 +984,7 @@ final class TinifyCompressorTest extends TestCase
     }
 
     #[Test]
-    public function compressProcessedFilesSkipsUnsupportedMimeType(): void
+    public function compressProcessedFilesRecordsErrorForUnsupportedMimeType(): void
     {
         $this->extensionConfigurationMock->method('getApiKey')->willReturn('');
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
@@ -996,7 +996,7 @@ final class TinifyCompressorTest extends TestCase
 
         $this->fileProcessedRepositoryMock->method('findStorageId')->with(4)->willReturn(1);
         $this->storageRepositoryMock->method('getStorageObject')->with(1)->willReturn($storageMock);
-        $this->fileProcessedRepositoryMock->expects(self::never())->method('updateCompressState');
+        $this->fileProcessedRepositoryMock->expects(self::once())->method('updateCompressState')->with(4, 0, 'unsupported MIME type');
 
         $this->subject->compressProcessedFiles([['uid' => 4, 'identifier' => basename($tmpFile)]]);
     }
