@@ -67,7 +67,7 @@ vendor/bin/typo3 imagecompression:compressImages 200 --include-processed --retry
 
 ## Backup & restore
 
-Compression overwrites the original file in place. Enable [`enableBackup`](configuration.md#backup--restore) to keep a copy outside FAL (`var/image_compression/backup/`, not indexed, not shown in the file list) right before a compressed version replaces it, so it can be restored later. A restored file is excluded from batch compression until it is compressed again explicitly.
+Compression overwrites the original file in place. Enable [`enableBackup`](configuration.md#backup--restore) to keep a copy outside FAL (`var/image_compression/backup/`, not indexed, not shown in the file list) right before a compressed version replaces it, so it can be restored later. A restored file is excluded from batch compression until it is compressed again explicitly. The hash of the compressed result is stored with the file: compressing that result again keeps the backup of the original, while any other content, such as a new upload over the file, gets its own backup. If no backup can be made for other content, for example because `enableBackup` is off, the reference to the older backup is dropped, so a restore cannot bring back a different image. A file compressed before the hash was stored has none and is backed up again.
 
 A "Restore original file" action appears for any file with a backup, in two places: the file list's right-click context menu (List and Grid/Tiles view, all supported TYPO3 versions) and, on TYPO3 v12.4/v13.4, the List-view row's "More options" dropdown. From the CLI:
 

@@ -10,6 +10,7 @@ CREATE TABLE sys_file
     compress_original_size  bigint(20) unsigned DEFAULT '0' NOT NULL,
     compress_size           bigint(20) unsigned DEFAULT '0' NOT NULL,
     compress_tstamp         int(11)             DEFAULT '0' NOT NULL,
+    compress_hash           varchar(64)         DEFAULT '' NOT NULL,
     KEY idx_compressed (compressed)
 );
 

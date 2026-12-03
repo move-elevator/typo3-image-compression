@@ -184,7 +184,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
         }
 
         $savedPercent = $this->calculateSavedPercent($outcome['originalSize'], $outcome['newSize']);
-        $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, $processor, $outcome['originalSize'], $outcome['newSize']);
+        $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, $processor, $outcome['originalSize'], $outcome['newSize'], $filePath);
         $this->updateFileInformation($file);
 
         $this->eventDispatcher->dispatch(new AfterImageCompressionEvent(

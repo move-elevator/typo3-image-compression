@@ -180,7 +180,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         }
 
         $savedPercent = $this->calculateSavedPercent($outcome['originalSize'], $outcome['newSize']);
-        $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, $tool, $outcome['originalSize'], $outcome['newSize']);
+        $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, $tool, $outcome['originalSize'], $outcome['newSize'], $filePath);
         $this->updateFileInformation($file);
 
         $this->eventDispatcher->dispatch(new AfterImageCompressionEvent(
