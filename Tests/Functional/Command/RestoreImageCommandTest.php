@@ -87,7 +87,7 @@ final class RestoreImageCommandTest extends FunctionalTestCase
         $storageUid = $this->get(StorageRepository::class)->createLocalStorage('External storage', $storageDirectory, 'absolute');
         $this->getConnectionPool()->getConnectionForTable('sys_file_storage')->update('sys_file_storage', ['is_public' => 0], ['uid' => $storageUid]);
         GeneralUtility::writeFile($storageDirectory.'photo.jpg', 'compressed-bytes');
-        $backupRelativePath = $storageUid.'/backup-hash.jpg';
+        $backupRelativePath = $storageUid.'/'.str_repeat('d', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'original-bytes');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
 
