@@ -49,6 +49,11 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
 
     private const BACKUP_DIR_NAME = 'image_compression/backup';
 
+    /**
+     * The shape buildRelativeBackupPath() produces: storage uid, content hash, extension.
+     */
+    private const BACKUP_PATH_PATTERN = '#^\d+/[a-f0-9]{64}(\.[A-Za-z0-9]+)?\z#';
+
     public function __construct(
         private readonly FileRepository $fileRepository,
         private readonly Context $context = new Context(),
@@ -96,13 +101,13 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
      */
     public function restore(string $backupRelativePath, string $absoluteFilePath): bool
     {
-        if (!$this->backupExists($backupRelativePath)) {
-            $this->logger?->warning('Backup file not found', ['path' => $this->getBackupBasePath().'/'.$backupRelativePath]);
+        $absoluteBackupPath = $this->resolveBackupFile($backupRelativePath);
+
+        if (null === $absoluteBackupPath) {
+            $this->logger?->warning('Backup file not found or not a valid backup path', ['path' => $backupRelativePath]);
 
             return false;
         }
-
-        $absoluteBackupPath = $this->getBackupBasePath().'/'.$backupRelativePath;
 
         if (!copy($absoluteBackupPath, $absoluteFilePath)) {
             $this->logger?->warning('Could not restore backup file', ['source' => $absoluteBackupPath, 'target' => $absoluteFilePath]);
@@ -121,7 +126,7 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
      */
     public function backupExists(string $backupRelativePath): bool
     {
-        return file_exists($this->getBackupBasePath().'/'.$backupRelativePath);
+        return null !== $this->resolveBackupFile($backupRelativePath);
     }
 
     /**
@@ -166,6 +171,28 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
         return $deleted;
     }
 
+    /**
+     * Resolves a stored backup path to an existing file inside the backup
+     * directory. The value comes from the database, so it is not trusted: a
+     * path with traversal or a symlink leaving the directory would let a
+     * restore copy any readable file onto a public file.
+     */
+    private function resolveBackupFile(string $backupRelativePath): ?string
+    {
+        if (1 !== preg_match(self::BACKUP_PATH_PATTERN, $backupRelativePath)) {
+            return null;
+        }
+
+        $basePath = realpath($this->getBackupBasePath());
+        $absolutePath = realpath($this->getBackupBasePath().'/'.$backupRelativePath);
+
+        if (false === $basePath || false === $absolutePath || !str_starts_with($absolutePath, $basePath.'/')) {
+            return null;
+        }
+
+        return $absolutePath;
+    }
+
     private function getBackupBasePath(): string
     {
         return rtrim(Environment::getVarPath(), '/').'/'.self::BACKUP_DIR_NAME;
@@ -176,6 +203,12 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
         $storageUid = $file->getStorage()->getUid();
         $hash = hash_file('sha256', $absoluteFilePath) ?: hash('sha256', $absoluteFilePath.microtime());
         $extension = pathinfo($absoluteFilePath, \PATHINFO_EXTENSION);
+
+        // A backup is restored by its content, so an extension the stored path
+        // pattern would reject is left out instead of making it unrestorable.
+        if (1 !== preg_match('/^[A-Za-z0-9]+$/', $extension)) {
+            $extension = '';
+        }
 
         return sprintf('%d/%s%s', $storageUid, $hash, '' !== $extension ? '.'.$extension : '');
     }

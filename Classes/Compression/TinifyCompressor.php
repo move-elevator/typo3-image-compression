@@ -247,7 +247,8 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
             // "content-length" response header): it reflects the exact bytes
             // that would be written and does not depend on that header being
             // present.
-            $newFileSize = strlen($result->toBuffer());
+            $buffer = $result->toBuffer();
+            $newFileSize = strlen($buffer);
 
             if (!$this->meetsMinimumSaving($originalFileSize, $newFileSize)) {
                 $compressInfo = $this->buildSkippedInfo(self::PROVIDER_IDENTIFIER, $originalFileSize);
@@ -257,8 +258,9 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 return CompressionOutcome::Skipped;
             }
 
-            $this->maybeBackupOriginal($file, $filePath);
-            $result->toFile($filePath);
+            if (!$this->replaceWithResult($file, $filePath, $buffer)) {
+                throw new RuntimeException(Configuration::EXT_NAME.': Could not write the compressed file: '.$filePath, 1764700301);
+            }
 
             $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, '', $originalFileSize, $newFileSize);
             $this->updateFileInformation($file);
@@ -429,6 +431,30 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
         }
 
         return $source->preserve(...$options);
+    }
+
+    /**
+     * Writes the result next to the original and renames it into place, so
+     * an interrupted write (full disk, killed process) cannot leave a
+     * truncated original. The backup is taken once the result is complete.
+     */
+    private function replaceWithResult(File $file, string $filePath, string $buffer): bool
+    {
+        $tempPath = $this->buildTempPath($filePath);
+
+        try {
+            if (false === file_put_contents($tempPath, $buffer)) {
+                return false;
+            }
+
+            $this->maybeBackupOriginal($file, $filePath);
+
+            return $this->replaceFile($tempPath, $filePath);
+        } finally {
+            if (file_exists($tempPath)) {
+                unlink($tempPath);
+            }
+        }
     }
 
     /**

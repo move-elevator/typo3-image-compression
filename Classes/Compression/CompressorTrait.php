@@ -207,11 +207,7 @@ trait CompressorTrait
     protected function compressToTempAndReplace(File $file, string $filePath, callable $optimize): ?array
     {
         $originalSize = (int) filesize($filePath);
-        $extension = pathinfo($filePath, \PATHINFO_EXTENSION);
-        $suffix = '.compress-'.bin2hex(random_bytes(4));
-        $tempPath = '' !== $extension
-            ? substr($filePath, 0, -(strlen($extension) + 1)).$suffix.'.'.$extension
-            : $filePath.$suffix.'.tmp';
+        $tempPath = $this->buildTempPath($filePath);
 
         if (!copy($filePath, $tempPath)) {
             return null;
@@ -231,7 +227,7 @@ trait CompressorTrait
 
             $this->maybeBackupOriginal($file, $filePath);
 
-            if (!rename($tempPath, $filePath)) {
+            if (!$this->replaceFile($tempPath, $filePath)) {
                 return null;
             }
 
@@ -241,6 +237,40 @@ trait CompressorTrait
                 unlink($tempPath);
             }
         }
+    }
+
+    /**
+     * A sibling path for a work copy, so the final rename stays on one filesystem.
+     *
+     * Keeps the original's extension at the end (inserting the random token
+     * before it), because tools infer the output format from it and a
+     * leftover is still recognisable as an image.
+     */
+    protected function buildTempPath(string $filePath): string
+    {
+        $extension = pathinfo($filePath, \PATHINFO_EXTENSION);
+        $suffix = '.compress-'.bin2hex(random_bytes(4));
+
+        return '' !== $extension
+            ? substr($filePath, 0, -(strlen($extension) + 1)).$suffix.'.'.$extension
+            : $filePath.$suffix.'.tmp';
+    }
+
+    /**
+     * Moves $tempPath over $filePath and gives the result the configured
+     * `fileCreateMask`. A fresh rename keeps the process umask and owner
+     * otherwise, which can lock out the web server when a cron job under
+     * another user runs the compression.
+     */
+    protected function replaceFile(string $tempPath, string $filePath): bool
+    {
+        if (!rename($tempPath, $filePath)) {
+            return false;
+        }
+
+        GeneralUtility::fixPermissions($filePath);
+
+        return true;
     }
 
     /**
