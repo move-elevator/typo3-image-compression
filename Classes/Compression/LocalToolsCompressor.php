@@ -63,7 +63,6 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         'image/png' => ['optipng', 'pngquant'],
         'image/gif' => ['gifsicle'],
         'image/webp' => ['cwebp'],
-        'image/avif' => ['avifenc'],
         'image/svg+xml' => ['svgo'],
     ];
 
@@ -371,12 +370,6 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
                 $filePath,
                 '-o', $filePath,
             ],
-            'avifenc' => [
-                $toolPath,
-                '-q', (string) ($qualityOverride ?? $this->extensionConfiguration->getWebpQuality()),
-                $filePath,
-                $filePath,
-            ],
             default => [
                 $toolPath,
                 ...(self::TOOL_COMMANDS[$tool] ?? []),
@@ -427,7 +420,7 @@ class LocalToolsCompressor implements CompressorInterface, MimeTypeAwareInterfac
         return match ($tool) {
             'jpegoptim' => $event->getJpegQuality(),
             'pngquant' => $event->getPngQuality(),
-            'cwebp', 'avifenc' => $event->getWebpQuality(),
+            'cwebp' => $event->getWebpQuality(),
             default => null,
         };
     }
