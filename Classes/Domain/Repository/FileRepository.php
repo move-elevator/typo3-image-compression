@@ -218,6 +218,7 @@ class FileRepository extends Repository
      * @param string $tool         Tool name (e.g. "jpegoptim", "ImageMagick"), empty when not applicable
      * @param int    $originalSize Original file size in bytes, 0 on failure/reset
      * @param int    $newSize      New file size in bytes, 0 on failure/reset
+     * @param string $compressHash Hash of the compressed result, stored only on success. A failure leaves it: the file on disk is unchanged and a later run uses it to tell its own output from a new upload
      */
     public function updateCompressionStatus(
         int $fileUid,
@@ -227,24 +228,27 @@ class FileRepository extends Repository
         string $tool = '',
         int $originalSize = 0,
         int $newSize = 0,
+        string $compressHash = '',
     ): void {
         $connection = $this->connectionPool->getConnectionForTable('sys_file');
 
-        $connection->update(
-            'sys_file',
-            [
-                'compressed' => $compressed ? 1 : 0,
-                'compress_skipped' => 0,
-                'compress_error' => $compressError,
-                'compress_provider' => $provider,
-                'compress_tool' => $tool,
-                'compress_original_size' => $originalSize,
-                'compress_size' => $newSize,
-                // Also the time of a failed attempt: --retry-errors starts with the files tried least recently.
-                'compress_tstamp' => $compressed || '' !== $compressError ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0,
-            ],
-            ['uid' => $fileUid],
-        );
+        $fields = [
+            'compressed' => $compressed ? 1 : 0,
+            'compress_skipped' => 0,
+            'compress_error' => $compressError,
+            'compress_provider' => $provider,
+            'compress_tool' => $tool,
+            'compress_original_size' => $originalSize,
+            'compress_size' => $newSize,
+            // Also the time of a failed attempt: --retry-errors starts with the files tried least recently.
+            'compress_tstamp' => $compressed || '' !== $compressError ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0,
+        ];
+
+        if ($compressed) {
+            $fields['compress_hash'] = $compressHash;
+        }
+
+        $connection->update('sys_file', $fields, ['uid' => $fileUid]);
     }
 
     /**
@@ -268,7 +272,9 @@ class FileRepository extends Repository
      * Distinct from `updateCompressionStatus(..., compressed: false, ...)`,
      * which means "not yet processed" and would otherwise cause the file to
      * be retried on every batch run. Also used after a restore, so the result of
-     * a compression that was undone is cleared as well.
+     * a compression that was undone is cleared as well, except the hash: it
+     * describes the file on disk and a restore clears the backup path it is
+     * only used together with.
      */
     public function updateCompressionSkipped(int $fileUid, string $compressInfo): void
     {
@@ -328,6 +334,25 @@ class FileRepository extends Repository
         }
 
         return (string) $backupPath;
+    }
+
+    /**
+     * Returns the SHA-256 hash stored with the last compression, an empty string when there is none.
+     *
+     * @throws Exception
+     */
+    public function findCompressHashByUid(int $fileUid): string
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_file');
+
+        $hash = $queryBuilder
+            ->select('compress_hash')
+            ->from('sys_file')
+            ->where($queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($fileUid, ParameterType::INTEGER)))
+            ->executeQuery()
+            ->fetchOne();
+
+        return false === $hash ? '' : (string) $hash;
     }
 
     /**

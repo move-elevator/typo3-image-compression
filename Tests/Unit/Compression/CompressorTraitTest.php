@@ -47,7 +47,7 @@ interface CompressorTraitTestSubject
 
     public function getAbsoluteFilePath(File $file): string;
 
-    public function markFileAsCompressed(File $file, string $provider, string $tool, int $originalSize, int $newSize): void;
+    public function markFileAsCompressed(File $file, string $provider, string $tool, int $originalSize, int $newSize, string $filePath): void;
 
     public function formatFileSize(int $bytes): string;
 
@@ -252,9 +252,10 @@ final class CompressorTraitTest extends TestCase
         $this->fileRepositoryMock
             ->expects(self::once())
             ->method('updateCompressionStatus')
-            ->with(42, true, '', 'tinify', 'jpegoptim', 1024, 512);
+            ->with(42, true, '', 'tinify', 'jpegoptim', 1024, 512, hash('sha256', 'result-bytes'));
 
-        $this->subject->markFileAsCompressed($fileMock, 'tinify', 'jpegoptim', 1024, 512);
+        // The hash of the result lets a later run tell its own output from a new upload.
+        $this->subject->markFileAsCompressed($fileMock, 'tinify', 'jpegoptim', 1024, 512, $this->createTmpFile('result-bytes'));
     }
 
     #[Test]
@@ -454,7 +455,7 @@ final class CompressorTraitTest extends TestCase
         $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(false);
         $this->backupServiceMock->expects(self::never())->method('backup');
 
-        self::assertNull($this->subject->createBackup($this->createMock(File::class), '/tmp/image.jpg'));
+        self::assertNull($this->subject->createBackup($this->createFileWithUid(), '/tmp/image.jpg'));
     }
 
     #[Test]
@@ -481,6 +482,90 @@ final class CompressorTraitTest extends TestCase
         self::assertNull($this->subject->createBackup($fileMock, '/tmp/image.jpg'));
     }
 
+    /**
+     * @return array<string, array{string, bool, bool}>
+     */
+    public static function backupDecisionProvider(): array
+    {
+        return [
+            'the file is still our compressed result' => ['compressed-bytes', true, false],
+            'the content is not what we wrote' => ['a-new-upload', true, true],
+            'a row without a stored hash' => ['', true, true],
+            'the referenced backup file is gone' => ['compressed-bytes', false, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('backupDecisionProvider')]
+    public function createBackupKeepsTheFirstBackupOnlyForOurOwnCompressedResult(string $storedContent, bool $backupExists, bool $expectsNewBackup): void
+    {
+        $tmpFile = $this->createTmpFile('compressed-bytes');
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+        $existing = '1/'.str_repeat('b', 64).'.png';
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->with(9)->willReturn($existing);
+        $this->fileRepositoryMock->method('findCompressHashByUid')->with(9)->willReturn('' === $storedContent ? '' : hash('sha256', $storedContent));
+        $this->backupServiceMock->method('backupExists')->with($existing)->willReturn($backupExists);
+
+        if ($expectsNewBackup) {
+            $this->backupServiceMock->expects(self::once())->method('backup')->with($fileMock, $tmpFile)->willReturn('1/'.str_repeat('c', 64).'.png');
+        } else {
+            $this->backupServiceMock->expects(self::never())->method('backup');
+        }
+
+        $result = $this->subject->createBackup($fileMock, $tmpFile);
+
+        // Keeping returns the existing path, so it is recorded again and no stale reference is cleared.
+        self::assertSame($expectsNewBackup ? '1/'.str_repeat('c', 64).'.png' : $existing, $result);
+    }
+
+    #[Test]
+    public function createBackupKeepsTheBackupOfOurOwnResultEvenWhenBackupIsDisabledNow(): void
+    {
+        $tmpFile = $this->createTmpFile('compressed-bytes');
+        $existing = '1/'.str_repeat('b', 64).'.png';
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(false);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn($existing);
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'compressed-bytes'));
+        $this->backupServiceMock->method('backupExists')->willReturn(true);
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        self::assertSame($existing, $this->subject->createBackup($this->createFileWithUid(), $tmpFile));
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceForgetsTheBackupOfOlderContentWhenNoNewBackupIsMade(): void
+    {
+        $tmpFile = $this->createTmpFile('a-new-upload', '.png');
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(false);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn('1/'.str_repeat('b', 64).'.png');
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'the-earlier-result'));
+        $this->backupServiceMock->method('backupExists')->willReturn(true);
+        // The reference belongs to the image that was uploaded over, restoring it would bring that one back.
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '');
+
+        $this->subject->compressToTempAndReplace($this->createFileWithUid(), $tmpFile, static function (string $tempPath): bool {
+            file_put_contents($tempPath, 'x');
+
+            return true;
+        });
+    }
+
+    #[Test]
+    public function createBackupBacksUpAFileThatHasNoBackupYet(): void
+    {
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn(null);
+        $this->backupServiceMock->expects(self::once())->method('backup')->willReturn('1/hash.png');
+
+        self::assertSame('1/hash.png', $this->subject->createBackup($fileMock, $this->createTmpFile('x')));
+    }
+
     #[Test]
     public function recordBackupStoresThePath(): void
     {
@@ -492,11 +577,11 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
-    public function recordBackupDoesNothingWithoutAPath(): void
+    public function recordBackupClearsAStaleReferenceWhenThereIsNoBackup(): void
     {
-        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '');
 
-        $this->subject->recordBackup($this->createMock(File::class), null);
+        $this->subject->recordBackup($this->createFileWithUid(), null);
     }
 
     #[Test]
@@ -506,7 +591,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $result = $this->subject->compressToTempAndReplace(
-            $this->createMock(File::class),
+            $this->createFileWithUid(),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -535,7 +620,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
-            $this->createMock(File::class),
+            $this->createFileWithUid(),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -556,7 +641,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
-            $this->createMock(File::class),
+            $this->createFileWithUid(),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -637,7 +722,7 @@ final class CompressorTraitTest extends TestCase
         $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
         $this->backupServiceMock->expects(self::never())->method('backup');
 
-        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => false);
+        $result = $this->subject->compressToTempAndReplace($this->createFileWithUid(), $tmpFile, static fn (): bool => false);
 
         self::assertNull($result);
     }
@@ -651,7 +736,7 @@ final class CompressorTraitTest extends TestCase
         $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(50);
         $this->backupServiceMock->expects(self::never())->method('backup');
 
-        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => true);
+        $result = $this->subject->compressToTempAndReplace($this->createFileWithUid(), $tmpFile, static fn (): bool => true);
 
         self::assertNotNull($result);
         self::assertFalse($result['replaced']);
@@ -667,7 +752,7 @@ final class CompressorTraitTest extends TestCase
         chmod($tmpFile, 0o600);
 
         try {
-            $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static function (string $tempPath): bool {
+            $this->subject->compressToTempAndReplace($this->createFileWithUid(), $tmpFile, static function (string $tempPath): bool {
                 file_put_contents($tempPath, 'x');
 
                 return true;
@@ -682,6 +767,14 @@ final class CompressorTraitTest extends TestCase
                 $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] = $previousMask;
             }
         }
+    }
+
+    private function createFileWithUid(int $uid = 9): File&MockObject
+    {
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn($uid);
+
+        return $fileMock;
     }
 
     private function createTmpFile(string $content, string $suffix = '.png'): string

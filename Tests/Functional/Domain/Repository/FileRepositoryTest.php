@@ -367,6 +367,37 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
+    public function updateCompressionStatusStoresTheHashOfTheResultAndAFailureKeepsIt(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+
+        $this->subject->updateCompressionStatus(1, true, '', 'tinify', 'jpegoptim', 3000, 1000, str_repeat('a', 64));
+        self::assertSame(str_repeat('a', 64), $this->subject->findCompressHashByUid(1));
+
+        // The file on disk is unchanged by a failed attempt, the hash still describes it.
+        $this->subject->updateCompressionStatus(1, false, 'boom');
+        self::assertSame(str_repeat('a', 64), $this->subject->findCompressHashByUid(1));
+    }
+
+    #[Test]
+    public function updateCompressionSkippedKeepsTheHashOfTheResult(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+        $this->subject->updateCompressionStatus(1, true, '', 'tinify', 'jpegoptim', 3000, 1000, str_repeat('a', 64));
+
+        // "Already optimal" leaves the file as it is, a third run must still recognise it as the earlier result.
+        $this->subject->updateCompressionSkipped(1, 'already optimal');
+
+        self::assertSame(str_repeat('a', 64), $this->subject->findCompressHashByUid(1));
+    }
+
+    #[Test]
+    public function findCompressHashByUidReturnsAnEmptyStringForAnUnknownFile(): void
+    {
+        self::assertSame('', $this->subject->findCompressHashByUid(999));
+    }
+
+    #[Test]
     public function updateCompressionSkippedMarksFileAsSkipped(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');

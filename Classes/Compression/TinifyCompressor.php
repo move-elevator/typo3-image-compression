@@ -263,7 +263,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 throw new RuntimeException(Configuration::EXT_NAME.': Could not write the compressed file: '.$filePath, 1764700301);
             }
 
-            $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, '', $originalFileSize, $newFileSize);
+            $this->markFileAsCompressed($file, self::PROVIDER_IDENTIFIER, '', $originalFileSize, $newFileSize, $filePath);
             $this->updateFileInformation($file);
         } catch (AccountException $e) {
             $this->logger?->critical('TinyPNG account error, aborting compression run', [

@@ -151,10 +151,11 @@ trait CompressorTrait
      * @param string $tool         Tool name (e.g. "jpegoptim", "ImageMagick"), empty when not applicable
      * @param int    $originalSize Original file size in bytes
      * @param int    $newSize      New file size in bytes
+     * @param string $filePath     The file as it is after the compression, its hash is stored
      */
-    protected function markFileAsCompressed(File $file, string $provider, string $tool, int $originalSize, int $newSize): void
+    protected function markFileAsCompressed(File $file, string $provider, string $tool, int $originalSize, int $newSize, string $filePath): void
     {
-        $this->fileRepository->updateCompressionStatus($file->getUid(), true, '', $provider, $tool, $originalSize, $newSize);
+        $this->fileRepository->updateCompressionStatus($file->getUid(), true, '', $provider, $tool, $originalSize, $newSize, (string) hash_file('sha256', $filePath));
     }
 
     /**
@@ -354,30 +355,34 @@ trait CompressorTrait
     }
 
     /**
-     * Backs up the original file before compression overwrites it in place,
-     * when backup is enabled. Failures are non-fatal:
-     * compression proceeds either way, it just isn't restorable afterwards.
+     * Returns the backup the file should have after this compression: the
+     * existing one when the file is still the result of the earlier
+     * compression, otherwise a new backup of the current content, when backup
+     * is enabled. Failures are non-fatal: compression proceeds either way,
+     * it just isn't restorable afterwards.
      *
-     * @return string|null The backup path to record after the replacement, null when no backup was made
+     * @return string|null The backup path to record after the replacement, null when there is none
      */
     protected function createBackup(File $file, string $filePath): ?string
     {
-        if (!$this->extensionConfiguration->isBackupEnabled()) {
-            return null;
+        $ownBackup = $this->findBackupOfOwnResult($file, $filePath);
+
+        if (null !== $ownBackup) {
+            return $ownBackup;
         }
 
-        return $this->backupService->backup($file, $filePath);
+        return $this->extensionConfiguration->isBackupEnabled() ? $this->backupService->backup($file, $filePath) : null;
     }
 
     /**
      * Stores the backup path once the file was really replaced, so a failed
-     * replacement does not leave a restore action for an unchanged file.
+     * replacement does not leave a restore action for an unchanged file. Without
+     * a backup the reference is cleared: an older one belongs to content that
+     * is no longer there, restoring it would bring back the wrong image.
      */
     protected function recordBackup(File $file, ?string $backupPath): void
     {
-        if (null !== $backupPath) {
-            $this->fileRepository->updateBackupPath($file->getUid(), $backupPath);
-        }
+        $this->fileRepository->updateBackupPath($file->getUid(), $backupPath ?? '');
     }
 
     /**
@@ -395,5 +400,25 @@ trait CompressorTrait
         }
 
         return (int) (100 - (($newSize / $originalSize) * 100));
+    }
+
+    /**
+     * The existing backup, if the file is still what the last compression
+     * wrote and that backup still exists. It stays then: a second compression
+     * would otherwise replace it with a copy of the compressed result. Any
+     * other content, such as a new upload, is not covered by it. Rows without
+     * a stored hash count as foreign content.
+     */
+    private function findBackupOfOwnResult(File $file, string $filePath): ?string
+    {
+        $backupPath = $this->fileRepository->findBackupPathByUid($file->getUid());
+
+        if (null === $backupPath || !$this->backupService->backupExists($backupPath)) {
+            return null;
+        }
+
+        $stored = $this->fileRepository->findCompressHashByUid($file->getUid());
+
+        return '' !== $stored && $stored === (string) hash_file('sha256', $filePath) ? $backupPath : null;
     }
 }
