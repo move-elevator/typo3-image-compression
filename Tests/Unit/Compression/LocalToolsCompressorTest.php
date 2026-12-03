@@ -125,7 +125,17 @@ final class LocalToolsCompressorTest extends TestCase
     #[Test]
     public function supportsReturnsFalseWhenNoMatchingToolIsInstalled(): void
     {
-        $this->toolDetectionMock->method('getFirstAvailable')->with(['avifenc'])->willReturn(null);
+        $this->toolDetectionMock->method('getFirstAvailable')->with(['gifsicle'])->willReturn(null);
+
+        self::assertFalse($this->subject->supports('image/gif'));
+    }
+
+    #[Test]
+    public function supportsReturnsFalseForAvifBecauseNoLocalToolCanRecompressIt(): void
+    {
+        $this->toolDetectionMock->method('getFirstAvailable')->willReturnCallback(
+            static fn (array $tools): ?string => $tools[0] ?? null,
+        );
 
         self::assertFalse($this->subject->supports('image/avif'));
     }
@@ -696,7 +706,6 @@ final class LocalToolsCompressorTest extends TestCase
             'png maps to optipng and pngquant' => ['image/png', ['optipng', 'pngquant']],
             'gif maps to gifsicle' => ['image/gif', ['gifsicle']],
             'webp maps to cwebp' => ['image/webp', ['cwebp']],
-            'avif maps to avifenc' => ['image/avif', ['avifenc']],
             'svg maps to svgo' => ['image/svg+xml', ['svgo']],
         ];
     }
@@ -812,17 +821,6 @@ final class LocalToolsCompressorTest extends TestCase
         self::assertSame(
             ['/usr/bin/cwebp', '-q', '75', '/tmp/example.webp', '-o', '/tmp/example.webp'],
             $this->invokeBuildCommand('cwebp', '/usr/bin/cwebp', '/tmp/example.webp'),
-        );
-    }
-
-    #[Test]
-    public function buildCommandBuildsAvifencCommand(): void
-    {
-        $this->extensionConfigurationMock->method('getWebpQuality')->willReturn(60);
-
-        self::assertSame(
-            ['/usr/bin/avifenc', '-q', '60', '/tmp/example.avif', '/tmp/example.avif'],
-            $this->invokeBuildCommand('avifenc', '/usr/bin/avifenc', '/tmp/example.avif'),
         );
     }
 
