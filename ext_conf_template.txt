@@ -19,6 +19,9 @@ jpegQuality = 85
 # cat=quality/settings/20; type=int+; label=LLL:EXT:typo3_image_compression/Resources/Private/Language/locallang.xlf:pngQuality
 pngQuality = 85
 
+# cat=quality/settings/25; type=boolean; label=LLL:EXT:typo3_image_compression/Resources/Private/Language/locallang.xlf:allowLossyPng
+allowLossyPng = 1
+
 # cat=quality/settings/30; type=int+; label=LLL:EXT:typo3_image_compression/Resources/Private/Language/locallang.xlf:webpQuality
 webpQuality = 80
 

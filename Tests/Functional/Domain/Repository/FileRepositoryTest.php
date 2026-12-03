@@ -329,6 +329,28 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
+    public function updateCompressionSkippedClearsTheResultOfAnEarlierCompression(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+        $this->subject->updateCompressionStatus(1, true, '', 'tinify', 'jpegoptim', 3000, 1000);
+
+        $this->subject->updateCompressionSkipped(1, 'restored');
+
+        $row = $this->getConnectionPool()
+            ->getQueryBuilderForTable('sys_file')
+            ->select('compress_provider', 'compress_tool', 'compress_original_size', 'compress_size', 'compress_tstamp')
+            ->from('sys_file')
+            ->where('uid = 1')
+            ->executeQuery()
+            ->fetchAssociative();
+
+        self::assertNotFalse($row);
+        self::assertSame('', $row['compress_provider']);
+        self::assertSame('', $row['compress_tool']);
+        self::assertSame([0, 0, 0], [(int) $row['compress_original_size'], (int) $row['compress_size'], (int) $row['compress_tstamp']]);
+    }
+
+    #[Test]
     public function updateCompressionSkippedMarksFileAsSkipped(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');

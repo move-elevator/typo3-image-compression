@@ -15,10 +15,13 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Tests\Functional\Command;
 
 use MoveElevator\Typo3ImageCompression\Command\CompressImageCommand;
+use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface};
+use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
+use MoveElevator\Typo3ImageCompression\Domain\Repository\{FileProcessedRepository, FileRepository, FileStorageRepository};
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use Symfony\Component\Console\Tester\CommandTester;
 use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Resource\{File, FileInterface, ResourceFactory, StorageRepository};
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -160,6 +163,80 @@ final class CompressImageCommandTest extends FunctionalTestCase
 
         $display = $this->commandTester->getDisplay();
         self::assertStringContainsString('1 files', $display);
+    }
+
+    #[Test]
+    public function executeDoesNotStarveSupportedFilesBehindFilesTheProviderCannotHandle(): void
+    {
+        $storageUid = $this->createLocalTestStorage();
+        for ($i = 0; $i < 150; ++$i) {
+            $this->importSysFileRow($storageUid, '/unsupported-'.$i.'.png', 'unsupported-'.$i.'.png', 'image/png');
+        }
+        for ($i = 0; $i < 10; ++$i) {
+            $this->importSysFileRow($storageUid, '/photo-'.$i.'.jpg', 'photo-'.$i.'.jpg', 'image/jpeg');
+        }
+
+        $this->createCommandTesterWithJpegOnlyCompressor()->execute(['limit' => 100]);
+
+        self::assertSame(10, $this->countCompressedJpegs());
+    }
+
+    #[Test]
+    public function executeSelectsFilesWithRecordedErrorsOnlyWithRetryErrorsAndClearsTheErrorOnSuccess(): void
+    {
+        $storageUid = $this->createLocalTestStorage();
+        $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', 'image/jpeg');
+        $this->getConnectionPool()->getConnectionForTable('sys_file')->update('sys_file', ['compress_error' => 'file not found'], ['uid' => $fileUid]);
+        $commandTester = $this->createCommandTesterWithJpegOnlyCompressor();
+
+        $commandTester->execute(['limit' => 100]);
+        self::assertSame(0, $this->countCompressedJpegs());
+
+        $commandTester->execute(['limit' => 100, '--retry-errors' => true]);
+        self::assertSame(1, $this->countCompressedJpegs());
+        self::assertSame('', (string) $this->getConnectionPool()->getConnectionForTable('sys_file')->fetchOne('SELECT compress_error FROM sys_file WHERE uid = ?', [$fileUid]));
+    }
+
+    private function createCommandTesterWithJpegOnlyCompressor(): CommandTester
+    {
+        $fileRepository = $this->get(FileRepository::class);
+        $jpegOnlyCompressor = new class($fileRepository) implements CompressorInterface {
+            public function __construct(private readonly FileRepository $fileRepository) {}
+
+            public function supports(string $mimeType): bool
+            {
+                return 'image/jpeg' === $mimeType;
+            }
+
+            public function compress(File|FileInterface $file): CompressionOutcome
+            {
+                $this->fileRepository->updateCompressionStatus($file->getUid(), true, '', 'test');
+
+                return CompressionOutcome::Compressed;
+            }
+
+            public function compressProcessedFiles(array $files): void {}
+
+            public function getProviderIdentifier(): string
+            {
+                return 'test';
+            }
+        };
+
+        return new CommandTester(new CompressImageCommand(
+            $this->get(FileStorageRepository::class),
+            $fileRepository,
+            $this->get(FileProcessedRepository::class),
+            $this->get(ResourceFactory::class),
+            $jpegOnlyCompressor,
+            $this->get(ExtensionConfiguration::class),
+        ));
+    }
+
+    private function countCompressedJpegs(): int
+    {
+        return (int) $this->getConnectionPool()->getConnectionForTable('sys_file')
+            ->fetchOne("SELECT COUNT(uid) FROM sys_file WHERE compressed = 1 AND mime_type = 'image/jpeg'");
     }
 
     private function createLocalTestStorage(string $suffix = ''): int

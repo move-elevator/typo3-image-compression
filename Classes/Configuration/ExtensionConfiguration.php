@@ -126,6 +126,14 @@ class ExtensionConfiguration
     }
 
     /**
+     * Whether lossy PNG output (pngquant) is allowed next to lossless optipng.
+     */
+    public function isLossyPngAllowed(): bool
+    {
+        return (bool) ($this->extConf['allowLossyPng'] ?? true);
+    }
+
+    /**
      * Returns the WebP quality setting for local compression (1-100).
      */
     public function getWebpQuality(): int

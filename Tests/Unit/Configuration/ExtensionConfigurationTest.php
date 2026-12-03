@@ -43,6 +43,14 @@ final class ExtensionConfigurationTest extends TestCase
     }
 
     #[Test]
+    public function isLossyPngAllowedDefaultsToTrueAndFollowsTheSetting(): void
+    {
+        self::assertTrue($this->createSubject([])->isLossyPngAllowed());
+        self::assertTrue($this->createSubject(['allowLossyPng' => '1'])->isLossyPngAllowed());
+        self::assertFalse($this->createSubject(['allowLossyPng' => '0'])->isLossyPngAllowed());
+    }
+
+    #[Test]
     public function getProviderDefaultsToTinify(): void
     {
         $subject = $this->createSubject([]);

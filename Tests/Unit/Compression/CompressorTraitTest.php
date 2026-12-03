@@ -28,6 +28,8 @@ use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
 use TYPO3\CMS\Core\Resource\Index\Indexer;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
+use function sprintf;
+
 /**
  * CompressorTraitTestSubject.
  *
@@ -64,7 +66,7 @@ interface CompressorTraitTestSubject
      *
      * @return array{originalSize: int, newSize: int, replaced: bool}|null
      */
-    public function compressToTempAndReplace(string $filePath, callable $optimize): ?array;
+    public function compressToTempAndReplace(File $file, string $filePath, callable $optimize): ?array;
 }
 
 /**
@@ -226,25 +228,14 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
-    public function getAbsoluteFilePathJoinsPublicPathAndPublicUrl(): void
+    public function getAbsoluteFilePathReadsThePathFromFalWithoutRequestingAWritableCopy(): void
     {
         $fileMock = $this->createMock(File::class);
-        $fileMock->method('getPublicUrl')->willReturn('fileadmin/user_upload/image.jpg');
+        $fileMock->expects(self::once())->method('getForLocalProcessing')->with(false)->willReturn('/srv/storage/user_upload/image name.jpg');
+        $fileMock->expects(self::never())->method('getPublicUrl');
 
         self::assertSame(
-            '/var/www/public/fileadmin/user_upload/image.jpg',
-            $this->subject->getAbsoluteFilePath($fileMock),
-        );
-    }
-
-    #[Test]
-    public function getAbsoluteFilePathUrlDecodesPublicUrl(): void
-    {
-        $fileMock = $this->createMock(File::class);
-        $fileMock->method('getPublicUrl')->willReturn('fileadmin/user_upload/image%20name.jpg');
-
-        self::assertSame(
-            '/var/www/public/fileadmin/user_upload/image name.jpg',
+            '/srv/storage/user_upload/image name.jpg',
             $this->subject->getAbsoluteFilePath($fileMock),
         );
     }
@@ -384,11 +375,35 @@ final class CompressorTraitTest extends TestCase
     public function resolveProcessedFilePathUsesStorageBasePathConfiguration(): void
     {
         $storageMock = $this->createMock(ResourceStorage::class);
-        $storageMock->method('getConfiguration')->willReturn(['basePath' => 'fileadmin/']);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => 'fileadmin/', 'pathType' => 'relative']);
 
         self::assertSame(
             '/var/www/public/fileadmin/_processed_/8/f/csm_img.png',
             $this->subject->resolveProcessedFilePath($storageMock, '_processed_/8/f/csm_img.png'),
+        );
+    }
+
+    #[Test]
+    public function resolveProcessedFilePathUsesAbsoluteBasePathOutsideThePublicPath(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '/srv/storage/', 'pathType' => 'absolute']);
+
+        self::assertSame(
+            '/srv/storage/_processed_/8/f/csm_img.png',
+            $this->subject->resolveProcessedFilePath($storageMock, '_processed_/8/f/csm_img.png'),
+        );
+    }
+
+    #[Test]
+    public function resolveProcessedFilePathSeparatesBasePathWithoutTrailingSlashFromIdentifier(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getConfiguration')->willReturn(['basePath' => '/srv/storage', 'pathType' => 'absolute']);
+
+        self::assertSame(
+            '/srv/storage/_processed_/8/f/csm_img.png',
+            $this->subject->resolveProcessedFilePath($storageMock, '/_processed_/8/f/csm_img.png'),
         );
     }
 
@@ -471,6 +486,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $result = $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -499,6 +515,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -519,6 +536,7 @@ final class CompressorTraitTest extends TestCase
         $capturedTempPath = null;
 
         $this->subject->compressToTempAndReplace(
+            $this->createMock(File::class),
             $tmpFile,
             static function (string $tempPath) use (&$capturedTempPath): bool {
                 $capturedTempPath = $tempPath;
@@ -530,6 +548,89 @@ final class CompressorTraitTest extends TestCase
 
         self::assertNotNull($capturedTempPath);
         self::assertFileDoesNotExist($capturedTempPath);
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceBacksUpTheOriginalRightBeforeItIsReplaced(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(9);
+        $contentAtBackupTime = null;
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->backupServiceMock->expects(self::once())->method('backup')->with($fileMock, $tmpFile)->willReturnCallback(
+            static function () use ($tmpFile, &$contentAtBackupTime): string {
+                $contentAtBackupTime = file_get_contents($tmpFile);
+
+                return '1/hash.png';
+            },
+        );
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(9, '1/hash.png');
+
+        $this->subject->compressToTempAndReplace($fileMock, $tmpFile, static function (string $tempPath): bool {
+            file_put_contents($tempPath, 'x');
+
+            return true;
+        });
+
+        self::assertSame('original-bytes', $contentAtBackupTime);
+        self::assertSame('x', file_get_contents($tmpFile));
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceCreatesNoBackupWhenTheOptimizationFails(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => false);
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceCreatesNoBackupWhenTheResultIsTooSmallASaving(): void
+    {
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+
+        $this->extensionConfigurationMock->method('isBackupEnabled')->willReturn(true);
+        $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(50);
+        $this->backupServiceMock->expects(self::never())->method('backup');
+
+        $result = $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static fn (): bool => true);
+
+        self::assertNotNull($result);
+        self::assertFalse($result['replaced']);
+    }
+
+    #[Test]
+    public function compressToTempAndReplaceAppliesTheConfiguredFileCreateMask(): void
+    {
+        Environment::initialize(new ApplicationContext('Testing'), true, false, sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir(), sys_get_temp_dir().'/index.php', 'UNIX');
+        $previousMask = $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] ?? null;
+        $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] = '0640';
+        $tmpFile = $this->createTmpFile('original-bytes', '.png');
+        chmod($tmpFile, 0o600);
+
+        try {
+            $this->subject->compressToTempAndReplace($this->createMock(File::class), $tmpFile, static function (string $tempPath): bool {
+                file_put_contents($tempPath, 'x');
+
+                return true;
+            });
+            clearstatcache(true, $tmpFile);
+
+            self::assertSame('0640', substr(sprintf('%o', fileperms($tmpFile)), -4));
+        } finally {
+            if (null === $previousMask) {
+                unset($GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask']);
+            } else {
+                $GLOBALS['TYPO3_CONF_VARS']['SYS']['fileCreateMask'] = $previousMask;
+            }
+        }
     }
 
     private function createTmpFile(string $content, string $suffix = '.png'): string

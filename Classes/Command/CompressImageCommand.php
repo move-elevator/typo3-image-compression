@@ -38,6 +38,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Persistence\Exception\{IllegalObjectTypeException, InvalidQueryException, UnknownObjectException};
 use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
 
+use function array_slice;
 use function count;
 use function is_string;
 use function preg_match;
@@ -209,19 +210,19 @@ final class CompressImageCommand extends Command
             'processed' => ['total' => 0, 'success' => 0, 'skipped' => 0, 'errors' => 0],
         ];
 
-        if ($includeProcessed) {
+        if ($limit > 0) {
+            $stats['original'] = $this->compressOriginalFiles($io, $limit, $retryErrors, $storageUid, $folder);
+            $limit -= $stats['original']['total'];
+        }
+
+        if ($includeProcessed && $limit > 0 && !$this->aborted) {
             $filesProcessed = $retryErrors
                 ? $this->fileProcessedRepository->findAllWithErrors($limit)
                 : $this->fileProcessedRepository->findAllNonCompressed($limit);
 
             if ([] !== $filesProcessed) {
-                $limit -= count($filesProcessed);
                 $stats['processed'] = $this->compressProcessedFilesWithStats($io, $filesProcessed);
             }
-        }
-
-        if ($limit > 0 && !$this->aborted) {
-            $stats['original'] = $this->compressOriginalFiles($io, $limit, $retryErrors, $storageUid, $folder);
         }
 
         return $stats;
@@ -234,19 +235,19 @@ final class CompressImageCommand extends Command
      *
      * @throws FileDoesNotExistException
      * @throws Exception
+     *
+     * @phpstan-impure sets $this->aborted when a provider signals a run-wide abort
      */
     private function compressOriginalFiles(SymfonyStyle $io, int $limit, bool $retryErrors, ?int $storageUid, ?string $folder): array
     {
         $stats = ['total' => 0, 'success' => 0, 'skipped' => 0, 'errors' => 0];
         $remaining = $limit;
-        $mimeTypes = $this->compressor instanceof MimeTypeAwareInterface
-            ? $this->compressor->getSupportedMimeTypes()
-            : null;
+        $mimeTypes = $this->resolveSelectableMimeTypes($io);
 
         $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
 
         foreach ($this->resolveStorages($storageUid) as $fileStorage) {
-            if ($remaining <= 0 || $this->aborted) {
+            if ($remaining <= 0 || $this->aborted || [] === $mimeTypes) {
                 break;
             }
 
@@ -385,16 +386,14 @@ final class CompressImageCommand extends Command
         $totalSize = 0;
         $remaining = $limit;
 
-        if ($includeProcessed) {
-            $preview = $this->previewProcessedFiles($byMimeType, $remaining, $retryErrors);
-            $byMimeType = $preview['byMimeType'];
-            $totalCount += $preview['count'];
-            $totalSize += $preview['size'];
-            $remaining -= $preview['count'];
-        }
+        $preview = $this->previewOriginalFiles($io, $byMimeType, $remaining, $retryErrors, $storageUid, $folder);
+        $byMimeType = $preview['byMimeType'];
+        $totalCount += $preview['count'];
+        $totalSize += $preview['size'];
+        $remaining -= $preview['count'];
 
-        if ($remaining > 0) {
-            $preview = $this->previewOriginalFiles($byMimeType, $remaining, $retryErrors, $storageUid, $folder);
+        if ($includeProcessed && $remaining > 0) {
+            $preview = $this->previewProcessedFiles($byMimeType, $remaining, $retryErrors, $preview['uids']);
             $byMimeType = $preview['byMimeType'];
             $totalCount += $preview['count'];
             $totalSize += $preview['size'];
@@ -405,14 +404,21 @@ final class CompressImageCommand extends Command
 
     /**
      * @param array<string, array{count: int, size: int}> $byMimeType
+     * @param list<int>                                   $originalUids Originals the run compresses first, which deletes their processed files
      *
      * @return array{byMimeType: array<string, array{count: int, size: int}>, count: int, size: int}
      */
-    private function previewProcessedFiles(array $byMimeType, int $limit, bool $retryErrors): array
+    private function previewProcessedFiles(array $byMimeType, int $limit, bool $retryErrors, array $originalUids): array
     {
         $files = $retryErrors
-            ? $this->fileProcessedRepository->findAllWithErrors($limit)
-            : $this->fileProcessedRepository->findAllNonCompressed($limit);
+            ? $this->fileProcessedRepository->findAllWithErrors()
+            : $this->fileProcessedRepository->findAllNonCompressed();
+        $deletedWithOriginal = array_flip($originalUids);
+        $files = array_slice(
+            array_values(array_filter($files, static fn (array $file): bool => !isset($deletedWithOriginal[(int) ($file['original'] ?? 0)]))),
+            0,
+            $limit,
+        );
 
         $size = 0;
         foreach ($files as $file) {
@@ -427,23 +433,22 @@ final class CompressImageCommand extends Command
     /**
      * @param array<string, array{count: int, size: int}> $byMimeType
      *
-     * @return array{byMimeType: array<string, array{count: int, size: int}>, count: int, size: int}
+     * @return array{byMimeType: array<string, array{count: int, size: int}>, count: int, size: int, uids: list<int>}
      *
      * @throws FileDoesNotExistException
      * @throws Exception
      */
-    private function previewOriginalFiles(array $byMimeType, int $limit, bool $retryErrors, ?int $storageUid, ?string $folder): array
+    private function previewOriginalFiles(SymfonyStyle $io, array $byMimeType, int $limit, bool $retryErrors, ?int $storageUid, ?string $folder): array
     {
         $totalCount = 0;
         $totalSize = 0;
+        $uids = [];
         $remaining = $limit;
         $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
-        $mimeTypes = $this->compressor instanceof MimeTypeAwareInterface
-            ? $this->compressor->getSupportedMimeTypes()
-            : null;
+        $mimeTypes = $this->resolveSelectableMimeTypes($io);
 
         foreach ($this->resolveStorages($storageUid) as $fileStorage) {
-            if ($remaining <= 0) {
+            if ($remaining <= 0 || [] === $mimeTypes) {
                 break;
             }
 
@@ -458,6 +463,7 @@ final class CompressImageCommand extends Command
                     continue;
                 }
 
+                $uids[] = $uid;
                 $resourceFile = $this->resourceFactory->getFileObject($uid);
                 $fileSize = (int) $resourceFile->getSize();
                 $byMimeType = $this->tallyPreview($byMimeType, strtolower($resourceFile->getMimeType()), $fileSize);
@@ -469,7 +475,7 @@ final class CompressImageCommand extends Command
             $remaining -= $storageCount;
         }
 
-        return ['byMimeType' => $byMimeType, 'count' => $totalCount, 'size' => $totalSize];
+        return ['byMimeType' => $byMimeType, 'count' => $totalCount, 'size' => $totalSize, 'uids' => $uids];
     }
 
     /**
@@ -512,6 +518,27 @@ final class CompressImageCommand extends Command
             $totalCount,
             FileSizeFormatter::format($totalSize),
         ));
+    }
+
+    /**
+     * The configured MIME types the active provider can handle. Selecting
+     * anything else would pick the same files on every run and starve the
+     * rest once they fill the limit.
+     *
+     * @return string[]
+     */
+    private function resolveSelectableMimeTypes(SymfonyStyle $io): array
+    {
+        $configured = $this->compressor instanceof MimeTypeAwareInterface
+            ? $this->compressor->getSupportedMimeTypes()
+            : $this->extensionConfiguration->getMimeTypes();
+        $selectable = array_values(array_filter($configured, $this->compressor->supports(...)));
+
+        if ([] === $selectable) {
+            $io->warning('The active provider supports none of the configured MIME types, so no files are selected.');
+        }
+
+        return $selectable;
     }
 
     /**
