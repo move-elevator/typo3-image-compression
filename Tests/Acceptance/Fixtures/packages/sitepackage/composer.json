@@ -10,7 +10,7 @@
 		}
 	],
 	"require": {
-		"move-elevator/typo3-image-compression": "1.2.3",
+		"move-elevator/typo3-image-compression": "1.3.0",
 		"typo3/cms-scheduler": "14.3.12"
 	},
 	"suggest": {},
