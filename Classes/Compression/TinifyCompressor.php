@@ -344,7 +344,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                     'message' => $e->getMessage(),
                 ]);
 
-                throw new CompressionAbortedException($e->getMessage(), 0, $e);
+                throw new CompressionAbortedException($e->getMessage(), 1764700103, $e);
             } catch (ServerException|ConnectionException $e) {
                 // Transient failure during initialization: leave the whole
                 // batch unprocessed without an error record, so it is retried
