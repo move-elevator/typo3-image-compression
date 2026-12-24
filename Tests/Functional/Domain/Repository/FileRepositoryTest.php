@@ -332,6 +332,21 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
+    public function clearBackupPathsClearsOnlyTheGivenPaths(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+        $this->subject->updateBackupPath(1, '1/first.jpg');
+        $this->subject->updateBackupPath(2, '1/second.jpg');
+        $this->subject->updateBackupPath(3, '1/kept.jpg');
+
+        $this->subject->clearBackupPaths(['1/first.jpg', '1/second.jpg']);
+
+        self::assertNull($this->subject->findBackupPathByUid(1));
+        self::assertNull($this->subject->findBackupPathByUid(2));
+        self::assertSame('1/kept.jpg', $this->subject->findBackupPathByUid(3));
+    }
+
+    #[Test]
     public function findAllWithBackupReturnsOnlyFilesWithABackupPath(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
