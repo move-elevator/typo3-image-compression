@@ -41,9 +41,11 @@ class FileProcessedRepository
     /**
      * Finds all processed files with compression errors.
      *
+     * @param int[] $excludedOriginals
+     *
      * @return list<array<string, mixed>>
      */
-    public function findAllWithErrors(int $limit = 0): array
+    public function findAllWithErrors(int $limit = 0, array $excludedOriginals = []): array
     {
         $queryBuilder = $this->getQueryBuilder();
         $this->selectWithOriginalFileMetadata($queryBuilder)
@@ -55,6 +57,7 @@ class FileProcessedRepository
             // Failed files keep their error, so without an order the same first rows would be retried on every run.
             ->orderBy('pf.compress_tstamp', 'ASC')
             ->addOrderBy('pf.uid', 'ASC');
+        $this->excludeOriginals($queryBuilder, $excludedOriginals);
 
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
@@ -64,9 +67,11 @@ class FileProcessedRepository
     }
 
     /**
+     * @param int[] $excludedOriginals
+     *
      * @return list<array<string, mixed>>
      */
-    public function findAllNonCompressed(int $limit = 0): array
+    public function findAllNonCompressed(int $limit = 0, array $excludedOriginals = []): array
     {
         $queryBuilder = $this->getQueryBuilder();
         $this->selectWithOriginalFileMetadata($queryBuilder)
@@ -78,6 +83,7 @@ class FileProcessedRepository
                 ),
                 $queryBuilder->expr()->isNotNull('pf.name'),
             );
+        $this->excludeOriginals($queryBuilder, $excludedOriginals);
 
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
@@ -207,5 +213,20 @@ class FileProcessedRepository
                 'f',
                 $queryBuilder->expr()->eq('pf.original', 'f.uid'),
             );
+    }
+
+    /**
+     * @param int[] $originalUids
+     */
+    private function excludeOriginals(QueryBuilder $queryBuilder, array $originalUids): void
+    {
+        if ([] === $originalUids) {
+            return;
+        }
+
+        // Inlined as integers instead of one placeholder each, the list can be as long as the run's limit.
+        $queryBuilder->andWhere(
+            $queryBuilder->expr()->notIn('pf.original', array_map(intval(...), $originalUids)),
+        );
     }
 }
