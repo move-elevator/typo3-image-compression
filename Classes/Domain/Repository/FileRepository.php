@@ -314,6 +314,26 @@ class FileRepository extends Repository
     }
 
     /**
+     * Backups are stored per content hash, so files with identical content share one.
+     *
+     * @throws Exception
+     */
+    public function isBackupPathUsedByAnotherFile(string $backupPath, int $fileUid): bool
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_file');
+
+        return (int) $queryBuilder
+            ->count('uid')
+            ->from('sys_file')
+            ->where(
+                $queryBuilder->expr()->eq('backup_path', $queryBuilder->createNamedParameter($backupPath)),
+                $queryBuilder->expr()->neq('uid', $queryBuilder->createNamedParameter($fileUid, ParameterType::INTEGER)),
+            )
+            ->executeQuery()
+            ->fetchOne() > 0;
+    }
+
+    /**
      * Returns the relative backup path for a file, or null if none is set.
      *
      * @throws Exception
