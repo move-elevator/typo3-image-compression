@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\EventListener;
 
+use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Message\CompressImageMessage;
 use Symfony\Component\Messenger\MessageBusInterface;
 use TYPO3\CMS\Core\Resource\Event\AfterFileAddedEvent;
@@ -28,7 +29,10 @@ use TYPO3\CMS\Core\Resource\File;
  */
 final readonly class AfterFileAdded
 {
-    public function __construct(private MessageBusInterface $messageBus) {}
+    public function __construct(
+        private MessageBusInterface $messageBus,
+        private BackupService $backupService,
+    ) {}
 
     public function __invoke(AfterFileAddedEvent $event): AfterFileAddedEvent
     {
@@ -36,6 +40,7 @@ final readonly class AfterFileAdded
 
         if ($file instanceof File) {
             $this->messageBus->dispatch(new CompressImageMessage($file->getUid(), $file->getStorage()->getUid()));
+            $this->backupService->dropBackupAfterUpload($file);
         }
 
         return $event;

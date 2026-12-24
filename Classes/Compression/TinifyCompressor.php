@@ -276,6 +276,8 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 ContextualFeedbackSeverity::WARNING,
             );
 
+            $this->dropBackupOfOtherContent($file);
+
             throw new CompressionAbortedException($e->getMessage(), 1764700101, $e);
         } catch (ServerException|ConnectionException $e) {
             // Transient failure: leave the file uncompressed without an error
@@ -289,6 +291,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
                 [$e->getMessage()],
                 ContextualFeedbackSeverity::WARNING,
             );
+            $this->dropBackupOfOtherContent($file);
 
             return CompressionOutcome::Failed;
         } catch (Exception $e) {
@@ -404,6 +407,7 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
     {
         $errorMessage = $e->getCode().' : '.$e->getMessage();
         $this->fileRepository->updateCompressionStatus($file->getUid(), false, $errorMessage, '');
+        $this->dropBackupOfOtherContent($file);
     }
 
     /**
