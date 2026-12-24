@@ -280,6 +280,25 @@ final class FileRepositoryTest extends \TYPO3\TestingFramework\Core\Functional\F
     }
 
     #[Test]
+    public function recordAttemptOnlyTouchesFilesThatAreNeitherCompressedNorSkipped(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
+        $this->subject->updateCompressionSkipped(7, 'already optimal');
+
+        foreach ([1, 2, 4, 7] as $uid) {
+            $this->subject->recordAttempt($uid);
+        }
+
+        $tstamps = $this->getConnectionPool()->getConnectionForTable('sys_file')
+            ->fetchAllKeyValue('SELECT uid, compress_tstamp FROM sys_file WHERE uid IN (1, 2, 4, 7) ORDER BY uid');
+
+        self::assertGreaterThan(0, (int) $tstamps[1]);
+        self::assertSame(0, (int) $tstamps[2]);
+        self::assertGreaterThan(0, (int) $tstamps[4]);
+        self::assertSame(0, (int) $tstamps[7]);
+    }
+
+    #[Test]
     public function updateCompressionStatusWithErrorUpdatesRowAndRecordsTheAttempt(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileRepositoryTest.csv');
