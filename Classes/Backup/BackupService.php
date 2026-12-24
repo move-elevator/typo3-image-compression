@@ -129,6 +129,15 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
         return null !== $this->resolveBackupFile($backupRelativePath);
     }
 
+    public function delete(string $backupRelativePath): void
+    {
+        $absoluteBackupPath = $this->resolveBackupFile($backupRelativePath);
+
+        if (null !== $absoluteBackupPath && !unlink($absoluteBackupPath)) {
+            $this->logger?->warning('Could not delete backup file', ['path' => $absoluteBackupPath]);
+        }
+    }
+
     /**
      * Deletes backup files older than $retentionDays. Returns the number of deleted files.
      */
