@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\EventListener;
 
+use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\EventListener\AfterFileAdded;
 use MoveElevator\Typo3ImageCompression\Message\CompressImageMessage;
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
@@ -53,7 +54,7 @@ final class AfterFileAddedTest extends TestCase
             ))
             ->willReturn(new Envelope(new CompressImageMessage(42, 7)));
 
-        $subject = new AfterFileAdded($messageBusMock);
+        $subject = new AfterFileAdded($messageBusMock, $this->createMock(BackupService::class));
         $result = $subject($event);
 
         self::assertSame($event, $result);
@@ -69,9 +70,40 @@ final class AfterFileAddedTest extends TestCase
         $messageBusMock = $this->createMock(MessageBusInterface::class);
         $messageBusMock->expects(self::never())->method('dispatch');
 
-        $subject = new AfterFileAdded($messageBusMock);
+        $subject = new AfterFileAdded($messageBusMock, $this->createMock(BackupService::class));
         $result = $subject($event);
 
         self::assertSame($event, $result);
+    }
+
+    #[Test]
+    public function invokeDropsABackupOfEarlierContentAfterDispatching(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getUid')->willReturn(7);
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(42);
+        $fileMock->method('getStorage')->willReturn($storageMock);
+        $folderMock = $this->createMock(Folder::class);
+        $event = new AfterFileAddedEvent($fileMock, $folderMock);
+
+        $calls = [];
+        $messageBusMock = $this->createMock(MessageBusInterface::class);
+        $messageBusMock->method('dispatch')->willReturnCallback(static function () use (&$calls): Envelope {
+            $calls[] = 'dispatch';
+
+            return new Envelope(new CompressImageMessage(42, 7));
+        });
+        $backupServiceMock = $this->createMock(BackupService::class);
+        $backupServiceMock->expects(self::once())->method('dropBackupAfterUpload')->with($fileMock)
+            ->willReturnCallback(static function () use (&$calls): void {
+                $calls[] = 'drop';
+            });
+
+        $subject = new AfterFileAdded($messageBusMock, $backupServiceMock);
+        $subject($event);
+
+        self::assertSame(['dispatch', 'drop'], $calls);
     }
 }

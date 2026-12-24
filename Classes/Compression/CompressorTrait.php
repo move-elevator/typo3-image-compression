@@ -87,6 +87,7 @@ trait CompressorTrait
     protected function markFileAsFailed(File $file, string $reason): void
     {
         $this->fileRepository->updateCompressionStatus($file->getUid(), false, $reason);
+        $this->dropBackupOfOtherContent($file);
     }
 
     /**
@@ -165,6 +166,15 @@ trait CompressorTrait
     protected function markFileAsOptimal(File $file, string $compressInfo): void
     {
         $this->fileRepository->updateCompressionSkipped($file->getUid(), $compressInfo);
+        $this->dropBackupOfOtherContent($file);
+    }
+
+    /**
+     * Without a replacement no new backup is recorded, so an existing one may belong to earlier content.
+     */
+    protected function dropBackupOfOtherContent(File $file): void
+    {
+        $this->backupService->dropBackupOfOtherContent($file->getUid(), $this->getAbsoluteFilePath($file));
     }
 
     /**
