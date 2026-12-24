@@ -112,6 +112,12 @@ final class CompressImageCommand extends Command
             InputOption::VALUE_REQUIRED,
             'Limit to files whose identifier starts with this path (e.g. "/campaign2024/"). Applies to original files only.',
         );
+        $this->addOption(
+            'no-cache-flush',
+            null,
+            InputOption::VALUE_NONE,
+            'Do not flush the page cache after the run, to flush once after a series of runs. Until then cached pages reference deleted processed images.',
+        );
     }
 
     /**
@@ -150,11 +156,14 @@ final class CompressImageCommand extends Command
 
         $stats = $this->compressFiles($io, $limit, $includeProcessed, $retryErrors, $storageUid, $folder);
 
-        // Flush the page cache only once per run, and only when files were
-        // actually compressed, to avoid repeatedly invalidating the whole
-        // page cache of a production site during a batch run.
-        if ($stats['original']['success'] + $stats['processed']['success'] > 0) {
-            $this->clearPageCache();
+        // Only a compressed original changes cached pages: its processed files are deleted and
+        // regenerated under new URLs. Processed files are compressed in place and keep their URL.
+        if ($stats['original']['success'] > 0) {
+            if ((bool) $input->getOption('no-cache-flush')) {
+                $io->note('Page cache not flushed. Cached pages reference deleted processed images until "cache:flush --group pages" runs.');
+            } else {
+                $this->clearPageCache();
+            }
         }
 
         CompressionResultHandler::outputToConsole($output, $stats);
