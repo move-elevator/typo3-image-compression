@@ -38,7 +38,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Persistence\Exception\{IllegalObjectTypeException, InvalidQueryException, UnknownObjectException};
 use TYPO3\CMS\Extbase\Persistence\QueryResultInterface;
 
-use function array_slice;
 use function count;
 use function is_string;
 use function preg_match;
@@ -411,14 +410,8 @@ final class CompressImageCommand extends Command
     private function previewProcessedFiles(array $byMimeType, int $limit, bool $retryErrors, array $originalUids): array
     {
         $files = $retryErrors
-            ? $this->fileProcessedRepository->findAllWithErrors()
-            : $this->fileProcessedRepository->findAllNonCompressed();
-        $deletedWithOriginal = array_flip($originalUids);
-        $files = array_slice(
-            array_values(array_filter($files, static fn (array $file): bool => !isset($deletedWithOriginal[(int) ($file['original'] ?? 0)]))),
-            0,
-            $limit,
-        );
+            ? $this->fileProcessedRepository->findAllWithErrors($limit, $originalUids)
+            : $this->fileProcessedRepository->findAllNonCompressed($limit, $originalUids);
 
         $size = 0;
         foreach ($files as $file) {

@@ -213,6 +213,23 @@ final class CompressImageCommandTest extends TestCase
     }
 
     #[Test]
+    public function executeWithDryRunAsksForAtMostTheRemainingLimitOfProcessedFiles(): void
+    {
+        $emptyStorages = $this->createMock(QueryResultInterface::class);
+        $emptyStorages->method('valid')->willReturn(false);
+        $this->fileStorageRepositoryMock->method('findAll')->willReturn($emptyStorages);
+
+        $this->fileProcessedRepositoryMock->expects(self::once())
+            ->method('findAllNonCompressed')
+            ->with(2, [])
+            ->willReturn([]);
+
+        $exitCode = $this->invokeExecute(includeProcessed: true, retryErrors: false, limit: 2, dryRun: true);
+
+        self::assertSame(Command::SUCCESS, $exitCode);
+    }
+
+    #[Test]
     public function executeWithStorageOptionResolvesSingleStorageByUid(): void
     {
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);

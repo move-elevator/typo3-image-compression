@@ -110,6 +110,26 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     }
 
     #[Test]
+    public function findAllNonCompressedLeavesOutTheProcessedFilesOfExcludedOriginals(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+
+        self::assertSame([], $this->subject->findAllNonCompressed(0, [1]));
+        $uids = array_map(static fn (array $row): int => (int) $row['uid'], $this->subject->findAllNonCompressed(0, [2]));
+        sort($uids);
+        self::assertSame([2, 6], $uids);
+    }
+
+    #[Test]
+    public function findAllWithErrorsLeavesOutTheProcessedFilesOfExcludedOriginals(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+
+        self::assertSame([], $this->subject->findAllWithErrors(0, [2]));
+        self::assertCount(2, $this->subject->findAllWithErrors(0, [1]));
+    }
+
+    #[Test]
     public function updateCompressStateUpdatesRow(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
