@@ -298,19 +298,20 @@ class FileRepository extends Repository
     }
 
     /**
-     * Clears backup_path on every sys_file row still pointing at a given
-     * relative backup path, so pruning a backup file doesn't leave the file
+     * Clears backup_path on every sys_file row still pointing at one of the given
+     * relative backup paths, so pruning a backup file doesn't leave the file
      * list offering to restore from a path that no longer exists.
+     *
+     * @param string[] $backupPaths
      */
-    public function clearBackupPathByRelativePath(string $backupPath): void
+    public function clearBackupPaths(array $backupPaths): void
     {
-        $connection = $this->connectionPool->getConnectionForTable('sys_file');
-
-        $connection->update(
-            'sys_file',
-            ['backup_path' => ''],
-            ['backup_path' => $backupPath],
-        );
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_file');
+        $queryBuilder
+            ->update('sys_file')
+            ->set('backup_path', '')
+            ->where($queryBuilder->expr()->in('backup_path', $queryBuilder->createNamedParameter($backupPaths, ArrayParameterType::STRING)))
+            ->executeStatement();
     }
 
     /**
