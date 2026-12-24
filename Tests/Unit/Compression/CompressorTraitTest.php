@@ -184,6 +184,18 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
+    public function isFileInExcludeFolderIgnoresAnEntryWithAStoragePrefix(): void
+    {
+        // Identifiers carry no storage uid, so "1:/no-compression/" never matches and has to be written without it.
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn(['1:/no-compression/']);
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getIdentifier')->willReturn('/no-compression/image.jpg');
+
+        self::assertFalse($this->subject->isFileInExcludeFolder($fileMock));
+    }
+
+    #[Test]
     public function isFileInExcludeFolderReturnsTrueWhenIdentifierMatchesSecondOfMultipleExcludeFolders(): void
     {
         $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn(['/first/', '/second/']);
