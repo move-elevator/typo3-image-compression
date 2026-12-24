@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Backup;
 
+use Doctrine\DBAL\Exception;
 use FilesystemIterator;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
 use Psr\Log\{LoggerAwareInterface, LoggerAwareTrait};
@@ -130,6 +131,33 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
     }
 
     /**
+     * Forgets the backup of a file whose content is no longer what the last compression wrote:
+     * restoring it would bring back an older image. Rows without a stored hash predate it and
+     * keep their backup, they cannot be checked.
+     *
+     * @throws Exception
+     */
+    public function dropBackupOfOtherContent(int $fileUid, string $absoluteFilePath): bool
+    {
+        return $this->dropBackupUnlessHashMatches($fileUid, $absoluteFilePath, false);
+    }
+
+    /**
+     * An upload always replaced the content, so here a row without a stored hash loses its backup too.
+     * Covers uploads the compression skips and the window until an async transport compresses them.
+     *
+     * @throws Exception
+     */
+    public function dropBackupAfterUpload(File $file): void
+    {
+        if ('Local' !== $file->getStorage()->getDriverType()) {
+            return;
+        }
+
+        $this->dropBackupUnlessHashMatches($file->getUid(), $file->getForLocalProcessing(false), true);
+    }
+
+    /**
      * Deletes backup files older than $retentionDays. Returns the number of deleted files.
      */
     public function prune(int $retentionDays, bool $dryRun = false): int
@@ -169,6 +197,33 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
         }
 
         return $deleted;
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function dropBackupUnlessHashMatches(int $fileUid, string $absoluteFilePath, bool $dropUnchecked): bool
+    {
+        // An unreadable file, e.g. owned by another user, proves nothing about its content.
+        if (null === $this->fileRepository->findBackupPathByUid($fileUid) || !is_file($absoluteFilePath) || !is_readable($absoluteFilePath)) {
+            return false;
+        }
+
+        $currentHash = hash_file('sha256', $absoluteFilePath);
+
+        if (false === $currentHash) {
+            return false;
+        }
+
+        $compressHash = $this->fileRepository->findCompressHashByUid($fileUid);
+
+        if ($compressHash === $currentHash || ('' === $compressHash && !$dropUnchecked)) {
+            return false;
+        }
+
+        $this->fileRepository->updateBackupPath($fileUid, '');
+
+        return true;
     }
 
     /**

@@ -306,6 +306,104 @@ final class BackupServiceTest extends TestCase
         self::assertFileExists($absolutePath);
     }
 
+    #[Test]
+    public function dropBackupOfOtherContentClearsTheBackupOfDifferentContent(): void
+    {
+        $filePath = $this->createTmpFile('new upload');
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn('1/backup.jpg');
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'earlier compressed result'));
+
+        $this->fileRepositoryMock->expects(self::once())->method('updateBackupPath')->with(5, '');
+
+        self::assertTrue($this->subject->dropBackupOfOtherContent(5, $filePath));
+    }
+
+    /**
+     * @return iterable<string, array{?string, string, bool}>
+     */
+    public static function backupToKeepProvider(): iterable
+    {
+        yield 'no backup' => [null, hash('sha256', 'compressed result'), true];
+        yield 'content is the compressed result' => ['1/backup.jpg', hash('sha256', 'compressed result'), true];
+        yield 'no stored hash' => ['1/backup.jpg', '', true];
+        yield 'file is missing' => ['1/backup.jpg', hash('sha256', 'other'), false];
+    }
+
+    #[Test]
+    #[DataProvider('backupToKeepProvider')]
+    public function dropBackupOfOtherContentKeepsTheBackup(?string $backupPath, string $compressHash, bool $fileExists): void
+    {
+        $filePath = $fileExists ? $this->createTmpFile('compressed result') : sys_get_temp_dir().'/missing-'.bin2hex(random_bytes(8)).'.jpg';
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn($backupPath);
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn($compressHash);
+
+        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
+
+        self::assertFalse($this->subject->dropBackupOfOtherContent(5, $filePath));
+    }
+
+    #[Test]
+    public function dropBackupOfOtherContentKeepsTheBackupOfAnUnreadableFile(): void
+    {
+        $filePath = $this->createTmpFile('compressed result');
+        chmod($filePath, 0o000);
+
+        if (is_readable($filePath)) {
+            self::markTestSkipped('Running as a user that reads any file.');
+        }
+
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn('1/backup.jpg');
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'compressed result'));
+
+        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
+
+        self::assertFalse($this->subject->dropBackupOfOtherContent(5, $filePath));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function uploadProvider(): iterable
+    {
+        yield 'no stored hash' => ['', true];
+        yield 'hash of earlier content' => [hash('sha256', 'earlier compressed result'), true];
+        yield 'upload is the compressed result' => [hash('sha256', 'new upload'), false];
+    }
+
+    #[Test]
+    #[DataProvider('uploadProvider')]
+    public function dropBackupAfterUploadKeepsOnlyTheBackupOfTheUploadedContent(string $compressHash, bool $dropped): void
+    {
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn('1/backup.jpg');
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn($compressHash);
+
+        $this->fileRepositoryMock->expects($dropped ? self::once() : self::never())->method('updateBackupPath')->with(5, '');
+
+        $this->subject->dropBackupAfterUpload($this->createUploadedFile('Local', $this->createTmpFile('new upload')));
+    }
+
+    #[Test]
+    public function dropBackupAfterUploadLeavesANonLocalStorageAlone(): void
+    {
+        $this->fileRepositoryMock->expects(self::never())->method('findBackupPathByUid');
+        $this->fileRepositoryMock->expects(self::never())->method('updateBackupPath');
+
+        $this->subject->dropBackupAfterUpload($this->createUploadedFile('AwsS3', '/does/not/matter.jpg'));
+    }
+
+    private function createUploadedFile(string $driverType, string $localPath): File
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getDriverType')->willReturn($driverType);
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(5);
+        $fileMock->method('getStorage')->willReturn($storageMock);
+        $fileMock->method('getForLocalProcessing')->with(false)->willReturn($localPath);
+
+        return $fileMock;
+    }
+
     private function createSecretOutsideTheBackupDirectory(): void
     {
         // The traversal only resolves when the directories it walks through exist.
