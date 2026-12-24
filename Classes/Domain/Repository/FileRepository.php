@@ -104,6 +104,8 @@ class FileRepository extends Repository
                 ),
             ),
         );
+        // Files skipped without a status move to the back (see recordAttempt()), so they cannot block the files behind them.
+        $query->setOrderings(['compressTstamp' => QueryInterface::ORDER_ASCENDING, 'uid' => QueryInterface::ORDER_ASCENDING]);
         $query->setLimit($limit);
 
         return $query->execute();
@@ -249,6 +251,24 @@ class FileRepository extends Repository
         }
 
         $connection->update('sys_file', $fields, ['uid' => $fileUid]);
+    }
+
+    /**
+     * Records the time of an attempt that left the file neither compressed nor skipped, e.g. a skip by a listener.
+     */
+    public function recordAttempt(int $fileUid): void
+    {
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_file');
+
+        $queryBuilder
+            ->update('sys_file')
+            ->set('compress_tstamp', $this->context->getAspect('date')->getDateTime()->getTimestamp())
+            ->where(
+                $queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($fileUid, ParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('compressed', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('compress_skipped', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+            )
+            ->executeStatement();
     }
 
     /**
