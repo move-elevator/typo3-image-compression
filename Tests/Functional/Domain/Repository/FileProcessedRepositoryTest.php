@@ -190,6 +190,28 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     }
 
     #[Test]
+    public function findStorageIdReturnsTheStorageOfTheProcessedFile(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+        $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
+            ->update('sys_file_processedfile', ['storage' => 2], ['uid' => 1]);
+
+        self::assertSame(2, $this->subject->findStorageId(1));
+    }
+
+    #[Test]
+    public function findStorageIdFallsBackToTheStorageOfTheOriginal(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryTest.csv');
+        $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
+            ->update('sys_file_processedfile', ['storage' => 0], ['uid' => 1]);
+        $this->getConnectionPool()->getConnectionForTable('sys_file')
+            ->update('sys_file', ['storage' => 3], ['uid' => 1]);
+
+        self::assertSame(3, $this->subject->findStorageId(1));
+    }
+
+    #[Test]
     public function findStorageIdReturnsZeroWhenProcessedFileDoesNotExist(): void
     {
         self::assertSame(0, $this->subject->findStorageId(999));

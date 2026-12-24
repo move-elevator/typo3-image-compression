@@ -139,7 +139,7 @@ class FileProcessedRepository
     {
         $queryBuilder = $this->getQueryBuilder();
         $result = $queryBuilder
-            ->select('f.storage')
+            ->select('pf.storage AS processed_storage', 'f.storage AS original_storage')
             ->from($this->getTableName(), 'pf')
             ->join(
                 'pf',
@@ -153,7 +153,14 @@ class FileProcessedRepository
             ->executeQuery()
             ->fetchAssociative();
 
-        return false !== $result ? (int) $result['storage'] : 0;
+        if (false === $result) {
+            return 0;
+        }
+
+        // Storage 0 is not resolvable for compression, keep the storage of the original as before.
+        $processedStorage = (int) $result['processed_storage'];
+
+        return $processedStorage > 0 ? $processedStorage : (int) $result['original_storage'];
     }
 
     /**
