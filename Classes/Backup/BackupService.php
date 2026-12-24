@@ -119,6 +119,9 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
             return false;
         }
 
+        // The content check stat'ed the target before, PHP 8.2 keeps that size after copy().
+        clearstatcache(true, $absoluteFilePath);
+
         return true;
     }
 
