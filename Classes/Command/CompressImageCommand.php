@@ -109,7 +109,7 @@ final class CompressImageCommand extends Command
             'folder',
             null,
             InputOption::VALUE_REQUIRED,
-            'Limit to files whose identifier starts with this path (e.g. "/campaign2024/"). Applies to original files only.',
+            'Limit to files whose identifier starts with this path (e.g. "/campaign2024/"). Processed files are filtered by their original.',
         );
         $this->addOption(
             'no-cache-flush',
@@ -224,9 +224,10 @@ final class CompressImageCommand extends Command
         }
 
         if ($includeProcessed && $limit > 0 && !$this->aborted) {
+            $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
             $filesProcessed = $retryErrors
-                ? $this->fileProcessedRepository->findAllWithErrors($limit)
-                : $this->fileProcessedRepository->findAllNonCompressed($limit);
+                ? $this->fileProcessedRepository->findAllWithErrors($limit, excludeFolders: $excludeFolders, storageUid: $storageUid, folder: $folder)
+                : $this->fileProcessedRepository->findAllNonCompressed($limit, excludeFolders: $excludeFolders, storageUid: $storageUid, folder: $folder);
 
             if ([] !== $filesProcessed) {
                 $stats['processed'] = $this->compressProcessedFilesWithStats($io, $filesProcessed);
@@ -403,7 +404,7 @@ final class CompressImageCommand extends Command
         $remaining -= $preview['count'];
 
         if ($includeProcessed && $remaining > 0) {
-            $preview = $this->previewProcessedFiles($byMimeType, $remaining, $retryErrors, $preview['uids']);
+            $preview = $this->previewProcessedFiles($byMimeType, $remaining, $retryErrors, $preview['uids'], $storageUid, $folder);
             $byMimeType = $preview['byMimeType'];
             $totalCount += $preview['count'];
             $totalSize += $preview['size'];
@@ -418,11 +419,12 @@ final class CompressImageCommand extends Command
      *
      * @return array{byMimeType: array<string, array{count: int, size: int}>, count: int, size: int}
      */
-    private function previewProcessedFiles(array $byMimeType, int $limit, bool $retryErrors, array $originalUids): array
+    private function previewProcessedFiles(array $byMimeType, int $limit, bool $retryErrors, array $originalUids, ?int $storageUid, ?string $folder): array
     {
+        $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
         $files = $retryErrors
-            ? $this->fileProcessedRepository->findAllWithErrors($limit, $originalUids)
-            : $this->fileProcessedRepository->findAllNonCompressed($limit, $originalUids);
+            ? $this->fileProcessedRepository->findAllWithErrors($limit, $originalUids, $excludeFolders, $storageUid, $folder)
+            : $this->fileProcessedRepository->findAllNonCompressed($limit, $originalUids, $excludeFolders, $storageUid, $folder);
 
         $size = 0;
         foreach ($files as $file) {

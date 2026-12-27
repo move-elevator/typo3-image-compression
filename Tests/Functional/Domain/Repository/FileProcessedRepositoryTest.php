@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Tests\Functional\Domain\Repository;
 
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileProcessedRepository;
-use PHPUnit\Framework\Attributes\{CoversClass, Test};
+use PHPUnit\Framework\Attributes\{CoversClass, DataProvider, Test};
 
 /**
  * FileProcessedRepositoryTest.
@@ -255,5 +255,40 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
             ['compressed' => 1, 'not_compressed' => 2, 'errors' => 2],
             $this->subject->getCompressionStatistics(),
         );
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, ?int, ?string, list<int>, list<int>}>
+     */
+    public static function originalFilterProvider(): iterable
+    {
+        yield 'excluded folder' => [['/no-compression/'], null, null, [1, 3], [4, 6]];
+        yield 'storage' => [[], 1, null, [1, 2], [4, 5]];
+        yield 'folder' => [[], null, '/images/', [1, 3], [4, 6]];
+        yield 'storage and folder' => [[], 2, '/images/', [3], [6]];
+        yield 'underscore in an excluded folder is literal' => [['/no_compression/'], null, null, [1, 2, 3], [4, 5, 6]];
+        yield 'percent in a folder is literal' => [[], null, '/images%', [], []];
+        yield 'backslash in a folder is literal' => [[], null, '/image\\s/', [], []];
+    }
+
+    /**
+     * @param list<string> $excludeFolders
+     * @param list<int>    $nonCompressed
+     * @param list<int>    $withErrors
+     */
+    #[Test]
+    #[DataProvider('originalFilterProvider')]
+    public function findersSelectOnlyProcessedFilesWhoseOriginalWouldBeSelected(array $excludeFolders, ?int $storageUid, ?string $folder, array $nonCompressed, array $withErrors): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryFilterTest.csv');
+        $uids = static function (array $rows): array {
+            $uids = array_map(static fn (array $row): int => (int) $row['uid'], $rows);
+            sort($uids);
+
+            return $uids;
+        };
+
+        self::assertSame($nonCompressed, $uids($this->subject->findAllNonCompressed(0, [], $excludeFolders, $storageUid, $folder)));
+        self::assertSame($withErrors, $uids($this->subject->findAllWithErrors(0, [], $excludeFolders, $storageUid, $folder)));
     }
 }
