@@ -45,6 +45,12 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
     private const PROVIDER_IDENTIFIER = 'local-basic';
 
     /**
+     * Explicit format for ImageMagick and GraphicsMagick, so the tool never picks a coder from the file content.
+     * The core prefixes inputs the same way (ImageMagickFile), the in-place output gets it too. Only JPEG is handled.
+     */
+    private const JPEG_TYPE_PREFIX = 'jpg:';
+
+    /**
      * PNG and GIF are excluded because ImageMagick/GraphicsMagick typically
      * increases file size when reprocessing these formats. Use local-tools
      * provider with optipng/pngquant for PNG compression.
@@ -278,7 +284,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
             return null;
         }
 
-        $process = new Process([$identifyPath, '-format', '%Q', $filePath]);
+        $process = new Process([$identifyPath, '-format', '%Q', self::JPEG_TYPE_PREFIX.$filePath]);
         $process->setTimeout($this->extensionConfiguration->getCommandTimeout());
 
         try {
@@ -307,6 +313,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
         $processor = $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor'] ?? 'ImageMagick';
         $quality = $qualityOverride ?? $this->getQualityForMimeType($mimeType);
         $metadataArgument = $this->getMetadataArgument();
+        $typedPath = self::JPEG_TYPE_PREFIX.$filePath;
 
         if ('GraphicsMagick' === $processor) {
             $binary = $this->toolDetection->getToolPath('graphicsmagick');
@@ -317,7 +324,7 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
                 return false;
             }
 
-            $command = [$binary, 'convert', '-quality', (string) $quality, ...$metadataArgument, $filePath, $filePath];
+            $command = [$binary, 'convert', '-quality', (string) $quality, ...$metadataArgument, $typedPath, $typedPath];
         } else {
             $binary = $this->toolDetection->getToolPath('imagemagick');
 
@@ -329,8 +336,8 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
 
             // ImageMagick v7+ uses "magick convert", v6 uses "convert" directly
             $command = str_ends_with($binary, 'magick')
-                ? [$binary, 'convert', '-quality', (string) $quality, ...$metadataArgument, $filePath, $filePath]
-                : [$binary, '-quality', (string) $quality, ...$metadataArgument, $filePath, $filePath];
+                ? [$binary, 'convert', '-quality', (string) $quality, ...$metadataArgument, $typedPath, $typedPath]
+                : [$binary, '-quality', (string) $quality, ...$metadataArgument, $typedPath, $typedPath];
         }
 
         $process = new Process($command);

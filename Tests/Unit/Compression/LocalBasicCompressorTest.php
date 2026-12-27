@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\Tests\Unit\Compression;
 
-use KonradMichalik\Ttt\Attribute\FreezeTime;
+use KonradMichalik\Ttt\Attribute\{FreezeTime, WithTypo3ConfVars};
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface, LocalBasicCompressor, ToolDetection};
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
@@ -775,6 +775,50 @@ final class LocalBasicCompressorTest extends TestCase
         self::assertFalse($this->invokeCompressWithGraphicsProcessor($tmpFile, 'image/jpeg'));
     }
 
+    #[Test]
+    #[WithTypo3ConfVars(['GFX' => ['processor' => 'ImageMagick']])]
+    public function imageMagick6CommandPrefixesInputAndOutputWithTheJpegType(): void
+    {
+        $this->assertGraphicsProcessorCommandPrefixesBothPaths('imagemagick', '.sh');
+    }
+
+    #[Test]
+    #[WithTypo3ConfVars(['GFX' => ['processor' => 'ImageMagick']])]
+    public function imageMagick7CommandPrefixesInputAndOutputWithTheJpegType(): void
+    {
+        $this->assertGraphicsProcessorCommandPrefixesBothPaths('imagemagick', '_magick');
+    }
+
+    #[Test]
+    #[WithTypo3ConfVars(['GFX' => ['processor' => 'GraphicsMagick']])]
+    public function graphicsMagickCommandPrefixesInputAndOutputWithTheJpegType(): void
+    {
+        $this->assertGraphicsProcessorCommandPrefixesBothPaths('graphicsmagick', '.sh');
+    }
+
+    #[Test]
+    public function detectSourceJpegQualityPrefixesTheInputWithTheJpegType(): void
+    {
+        $tmpFile = $this->createTmpFile('fake-jpeg-bytes');
+        $recording = $this->createRecordingScript();
+        $this->toolDetectionMock->method('getToolPath')->willReturnMap([['identify', $recording['script']]]);
+
+        $method = new ReflectionMethod($this->subject, 'detectSourceJpegQuality');
+        $method->invoke($this->subject, $tmpFile);
+
+        self::assertSame('-format %Q jpg:'.$tmpFile, trim((string) file_get_contents($recording['output'])));
+    }
+
+    private function assertGraphicsProcessorCommandPrefixesBothPaths(string $tool, string $binarySuffix): void
+    {
+        $tmpFile = $this->createTmpFile('fake-jpeg-bytes');
+        $recording = $this->createRecordingScript($binarySuffix);
+        $this->toolDetectionMock->method('getToolPath')->willReturnMap([[$tool, $recording['script']]]);
+
+        self::assertTrue($this->invokeCompressWithGraphicsProcessor($tmpFile, 'image/jpeg'));
+        self::assertStringEndsWith('jpg:'.$tmpFile.' jpg:'.$tmpFile, trim((string) file_get_contents($recording['output'])));
+    }
+
     private function createExecutableSleepScript(): string
     {
         $script = sys_get_temp_dir().'/lbc_sleep_'.bin2hex(random_bytes(8)).'.sh';
@@ -802,9 +846,9 @@ final class LocalBasicCompressorTest extends TestCase
      *
      * @return array{script: string, output: string}
      */
-    private function createRecordingScript(): array
+    private function createRecordingScript(string $suffix = '.sh'): array
     {
-        $scriptPath = sys_get_temp_dir().'/lbc_record_'.bin2hex(random_bytes(8)).'.sh';
+        $scriptPath = sys_get_temp_dir().'/lbc_record_'.bin2hex(random_bytes(8)).$suffix;
         $outputPath = $scriptPath.'.out';
         file_put_contents($scriptPath, "#!/bin/sh\necho \"\$@\" > ".escapeshellarg($outputPath)."\nexit 0\n");
         chmod($scriptPath, 0o755);
