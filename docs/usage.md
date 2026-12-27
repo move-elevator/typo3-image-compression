@@ -19,10 +19,10 @@ With that in place, run `vendor/bin/typo3 messenger:consume doctrine` (typically
 > Before running the CLI command, ensure your TYPO3 file index is up to date. Run the scheduler task **"File Abstraction Layer: Update storage index"** first.
 
 ```bash
-vendor/bin/typo3 imagecompression:compressImages [<limit>] [-p|--include-processed] [-r|--retry-errors] [-d|--dry-run] [-s|--storage=<uid>] [--folder=<path>]
+vendor/bin/typo3 imagecompression:compressImages [<limit>] [-p|--include-processed] [-r|--retry-errors] [-d|--dry-run] [-s|--storage=<uid>] [--folder=<path>] [--no-cache-flush]
 ```
 
-Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. Only MIME types that the active provider can handle are selected. A file that cannot be compressed (missing, empty or rejected by the tool) is recorded as failed and not selected again until `--retry-errors`. The page cache is flushed once per run, only if at least one file was compressed. The run's summary reports compressed, skipped (excluded folder, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
+Compresses images that were uploaded before the extension was installed, or that were skipped by an earlier run. Only MIME types that the active provider can handle are selected. A file that cannot be compressed (missing, empty or rejected by the tool) is recorded as failed and not selected again until `--retry-errors`. The whole page cache (cache group `pages`) is flushed once per run, only if at least one original file was compressed, because its processed files are regenerated under new URLs. Compressed processed files keep their URL and do not cause a flush. The run's summary reports compressed, skipped (excluded folder, below the minimum saving threshold) and failed files separately, so it distinguishes "nothing to do" from "something went wrong".
 
 ```bash
 # Compress up to 100 original images (default)
@@ -52,6 +52,17 @@ Retry compression for files that previously failed, clearing the error status on
 ```bash
 vendor/bin/typo3 imagecompression:compressImages --retry-errors
 ```
+
+### `--no-cache-flush`
+
+Skip the page cache flush after the run. Until the page cache is flushed, cached pages that show a compressed original reference its deleted processed files, so the images are missing there. The run prints a reminder.
+
+```bash
+vendor/bin/typo3 imagecompression:compressImages --no-cache-flush
+```
+
+> [!TIP]
+> To work off a large backlog without emptying the page cache on every scheduler interval, either run few runs with a high limit off-peak, or run a series with `--no-cache-flush` off-peak (narrowed down with `--storage` and `--folder` if needed) and flush once at the end with `vendor/bin/typo3 cache:flush --group pages`.
 
 <details>
 <summary>Combining all options</summary>
