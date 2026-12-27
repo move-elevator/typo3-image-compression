@@ -146,8 +146,8 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
     }
 
     /**
-     * Forgets the backup of a file whose content is no longer what the last compression wrote:
-     * restoring it would bring back an older image. Rows without a stored hash predate it and
+     * Forgets the backup of a file whose content is no longer what the last compression wrote, and deletes it
+     * unless another file shares it: restoring it would bring back an older image. Rows without a stored hash predate it and
      * keep their backup, they cannot be checked.
      *
      * @throws Exception
@@ -228,8 +228,10 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
      */
     private function dropBackupUnlessHashMatches(int $fileUid, string $absoluteFilePath, bool $dropUnchecked): bool
     {
+        $backupPath = $this->fileRepository->findBackupPathByUid($fileUid);
+
         // An unreadable file, e.g. owned by another user, proves nothing about its content.
-        if (null === $this->fileRepository->findBackupPathByUid($fileUid) || !is_file($absoluteFilePath) || !is_readable($absoluteFilePath)) {
+        if (null === $backupPath || !is_file($absoluteFilePath) || !is_readable($absoluteFilePath)) {
             return false;
         }
 
@@ -246,6 +248,11 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
         }
 
         $this->fileRepository->updateBackupPath($fileUid, '');
+
+        // Without a reference, deleting the file later could no longer find this backup.
+        if (!$this->fileRepository->isBackupPathUsedByAnotherFile($backupPath, $fileUid)) {
+            $this->delete($backupPath);
+        }
 
         return true;
     }

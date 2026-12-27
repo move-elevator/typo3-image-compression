@@ -357,6 +357,32 @@ final class BackupServiceTest extends TestCase
         self::assertTrue($this->subject->dropBackupOfOtherContent(5, $filePath));
     }
 
+    #[Test]
+    public function dropBackupOfOtherContentDeletesTheBackupFileNoOtherFileUses(): void
+    {
+        $relativePath = $this->subject->backup($this->createFileMock(1), $this->createTmpFile('earlier original'));
+        self::assertNotNull($relativePath);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn($relativePath);
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'earlier compressed result'));
+        $this->fileRepositoryMock->method('isBackupPathUsedByAnotherFile')->with($relativePath, 5)->willReturn(false);
+
+        self::assertTrue($this->subject->dropBackupOfOtherContent(5, $this->createTmpFile('new upload')));
+        self::assertFileDoesNotExist(sys_get_temp_dir().'/image_compression/backup/'.$relativePath);
+    }
+
+    #[Test]
+    public function dropBackupOfOtherContentKeepsABackupFileAnotherFileUses(): void
+    {
+        $relativePath = $this->subject->backup($this->createFileMock(1), $this->createTmpFile('shared original'));
+        self::assertNotNull($relativePath);
+        $this->fileRepositoryMock->method('findBackupPathByUid')->willReturn($relativePath);
+        $this->fileRepositoryMock->method('findCompressHashByUid')->willReturn(hash('sha256', 'earlier compressed result'));
+        $this->fileRepositoryMock->method('isBackupPathUsedByAnotherFile')->with($relativePath, 5)->willReturn(true);
+
+        self::assertTrue($this->subject->dropBackupOfOtherContent(5, $this->createTmpFile('new upload')));
+        self::assertFileExists(sys_get_temp_dir().'/image_compression/backup/'.$relativePath);
+    }
+
     /**
      * @return iterable<string, array{?string, string, bool}>
      */
