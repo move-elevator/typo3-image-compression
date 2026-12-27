@@ -368,22 +368,19 @@ class TinifyCompressor implements AvailabilityAwareInterface, CompressorInterfac
      */
     protected function isFileInExcludeFolder(File $file): bool
     {
-        $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
-        $identifier = $file->getIdentifier();
+        $excludeFolder = $this->findExcludeFolder($file);
 
-        foreach ($excludeFolders as $excludeFolder) {
-            if (str_starts_with($identifier, $excludeFolder)) {
-                $this->addFlashMessage(
-                    'folderExcluded',
-                    [$excludeFolder],
-                    ContextualFeedbackSeverity::INFO,
-                );
-
-                return true;
-            }
+        if (null === $excludeFolder) {
+            return false;
         }
 
-        return false;
+        $this->addFlashMessage(
+            'folderExcluded',
+            [$excludeFolder],
+            ContextualFeedbackSeverity::INFO,
+        );
+
+        return true;
     }
 
     /**

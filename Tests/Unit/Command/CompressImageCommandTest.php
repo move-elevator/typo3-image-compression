@@ -182,6 +182,31 @@ final class CompressImageCommandTest extends TestCase
     }
 
     #[Test]
+    public function passesOnlyTheExcludedFoldersOfEachStorageToTheFileRepository(): void
+    {
+        $storage = new FileStorage();
+        $storage->_setProperty('uid', 2);
+        $storagesMock = $this->createMock(QueryResultInterface::class);
+        $storagesMock->method('valid')->willReturn(true, false);
+        $storagesMock->method('current')->willReturn($storage);
+        $this->fileStorageRepositoryMock->method('findAll')->willReturn($storagesMock);
+
+        $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn(['/all/', '1:/imports/', '2:/archive/']);
+        $this->compressorMock->method('supports')->willReturn(true);
+
+        $emptyFiles = $this->createMock(QueryResultInterface::class);
+        $emptyFiles->method('count')->willReturn(0);
+        $this->fileRepositoryMock
+            ->expects(self::once())
+            ->method('findAllNonCompressedInStorageWithLimit')
+            ->with($storage, 100, ['/all/', '/archive/'], ['image/jpeg'], null)
+            ->willReturn($emptyFiles);
+
+        $this->invokeExecute(includeProcessed: false, retryErrors: false, limit: 100);
+    }
+
+    #[Test]
     public function queriesNoFilesWhenTheProviderSupportsNoConfiguredMimeType(): void
     {
         $storagesMock = $this->createMock(QueryResultInterface::class);

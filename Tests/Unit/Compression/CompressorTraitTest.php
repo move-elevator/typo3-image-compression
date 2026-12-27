@@ -184,15 +184,12 @@ final class CompressorTraitTest extends TestCase
     }
 
     #[Test]
-    public function isFileInExcludeFolderIgnoresAnEntryWithAStoragePrefix(): void
+    public function isFileInExcludeFolderAppliesAnEntryWithAStorageUidOnlyToThatStorage(): void
     {
-        // Identifiers carry no storage uid, so "1:/no-compression/" never matches and has to be written without it.
-        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn(['1:/no-compression/']);
+        $this->extensionConfigurationMock->method('getExcludeFolders')->willReturn(['1:/imports/']);
 
-        $fileMock = $this->createMock(File::class);
-        $fileMock->method('getIdentifier')->willReturn('/no-compression/image.jpg');
-
-        self::assertFalse($this->subject->isFileInExcludeFolder($fileMock));
+        self::assertTrue($this->subject->isFileInExcludeFolder($this->createFileInStorage(1, '/imports/a.jpg')));
+        self::assertFalse($this->subject->isFileInExcludeFolder($this->createFileInStorage(2, '/imports/a.jpg')));
     }
 
     #[Test]
@@ -796,5 +793,16 @@ final class CompressorTraitTest extends TestCase
         $this->tmpFiles[] = $tmpFile;
 
         return $tmpFile;
+    }
+
+    private function createFileInStorage(int $storageUid, string $identifier): File
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getUid')->willReturn($storageUid);
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getStorage')->willReturn($storageMock);
+        $fileMock->method('getIdentifier')->willReturn($identifier);
+
+        return $fileMock;
     }
 }

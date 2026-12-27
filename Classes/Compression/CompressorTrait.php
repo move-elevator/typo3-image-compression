@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Compression;
 
 use MoveElevator\Typo3ImageCompression\Backup\BackupService;
-use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
+use MoveElevator\Typo3ImageCompression\Configuration\{ExcludeFolder, ExtensionConfiguration};
 use MoveElevator\Typo3ImageCompression\Domain\Repository\FileRepository;
 use MoveElevator\Typo3ImageCompression\Utility\FileSizeFormatter;
 use TYPO3\CMS\Core\Context\Context;
@@ -118,16 +118,25 @@ trait CompressorTrait
      */
     protected function isFileInExcludeFolder(File $file): bool
     {
-        $excludeFolders = $this->extensionConfiguration->getExcludeFolders();
+        return null !== $this->findExcludeFolder($file);
+    }
+
+    /**
+     * Returns the excluded folder the file lies in, considering entries limited to another storage.
+     */
+    protected function findExcludeFolder(File $file): ?string
+    {
         $identifier = $file->getIdentifier();
 
-        foreach ($excludeFolders as $excludeFolder) {
-            if (str_starts_with($identifier, $excludeFolder)) {
-                return true;
+        foreach ($this->extensionConfiguration->getExcludeFolders() as $excludeFolder) {
+            [$storageUid, $prefix] = ExcludeFolder::parse($excludeFolder);
+
+            if (str_starts_with($identifier, $prefix) && (null === $storageUid || $storageUid === $file->getStorage()->getUid())) {
+                return $excludeFolder;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

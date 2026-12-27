@@ -264,9 +264,11 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
     {
         yield 'excluded folder' => [['/no-compression/'], null, null, [1, 3], [4, 6]];
         yield 'storage' => [[], 1, null, [1, 2], [4, 5]];
+        yield 'excluded folder of the storage' => [['1:/no-compression/'], null, null, [1, 3, 7], [4, 6]];
+        yield 'excluded folder of another storage' => [['2:/no-compression/'], null, null, [1, 2, 3], [4, 5, 6]];
         yield 'folder' => [[], null, '/images/', [1, 3], [4, 6]];
         yield 'storage and folder' => [[], 2, '/images/', [3], [6]];
-        yield 'underscore in an excluded folder is literal' => [['/no_compression/'], null, null, [1, 2, 3], [4, 5, 6]];
+        yield 'underscore in an excluded folder is literal' => [['/no_compression/'], null, null, [1, 2, 3, 7], [4, 5, 6]];
         yield 'percent in a folder is literal' => [[], null, '/images%', [], []];
         yield 'backslash in a folder is literal' => [[], null, '/image\\s/', [], []];
     }
