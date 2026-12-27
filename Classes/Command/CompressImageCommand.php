@@ -319,6 +319,8 @@ final class CompressImageCommand extends Command
                 $fileDeletionAspect->cleanupProcessedFilesPostFileReplace(
                     new AfterFileReplacedEvent($resourceFile, ''),
                 );
+            } else {
+                $this->fileRepository->recordAttempt($uid);
             }
 
             $progressBar->advance();

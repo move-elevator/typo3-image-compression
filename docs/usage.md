@@ -31,7 +31,7 @@ vendor/bin/typo3 imagecompression:compressImages
 
 ### `limit`
 
-Number of files to process. Default: `100`.
+Number of files to process. Default: `100`. A file that is skipped without a recorded status, for example by a `BeforeImageCompressionEvent` listener or by `debug` mode with `tinify`, stays selectable. The time of the attempt is recorded and files never tried come first, so such files move to the back and cannot block the files behind them in later runs. The same applies to `--retry-errors`.
 
 ```bash
 vendor/bin/typo3 imagecompression:compressImages 50
