@@ -27,6 +27,8 @@ use SplFileInfo;
 use TYPO3\CMS\Core\Core\{ApplicationContext, Environment};
 use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
 
+use function count;
+
 /**
  * BackupServiceTest.
  *
@@ -271,20 +273,57 @@ final class BackupServiceTest extends TestCase
     }
 
     #[Test]
-    public function pruneClearsTheBackupPathReferenceForEachDeletedFile(): void
+    public function pruneClearsTheReferencesOfAllDeletedFilesInOneCall(): void
     {
-        $sourcePath = $this->createTmpFile('original-bytes');
-        $oldFileMock = $this->createFileMock(1);
-        $oldRelativePath = $this->subject->backup($oldFileMock, $sourcePath);
-        self::assertNotNull($oldRelativePath);
-
-        touch(sys_get_temp_dir().'/image_compression/backup/'.$oldRelativePath, time() - (31 * 86400));
+        $relativePaths = [];
+        foreach (['first-bytes', 'second-bytes'] as $uid => $contents) {
+            $relativePath = $this->subject->backup($this->createFileMock($uid + 1), $this->createTmpFile($contents));
+            self::assertNotNull($relativePath);
+            touch(sys_get_temp_dir().'/image_compression/backup/'.$relativePath, time() - (31 * 86400));
+            $relativePaths[] = $relativePath;
+        }
 
         $this->fileRepositoryMock->expects(self::once())
-            ->method('clearBackupPathByRelativePath')
-            ->with($oldRelativePath);
+            ->method('clearBackupPaths')
+            ->with(self::callback(static function (array $paths) use ($relativePaths): bool {
+                sort($paths);
+                sort($relativePaths);
+
+                return $paths === $relativePaths;
+            }));
 
         $this->subject->prune(30);
+    }
+
+    #[Test]
+    public function pruneClearsReferencesInBatchesOf500(): void
+    {
+        $directory = sys_get_temp_dir().'/image_compression/backup/1';
+        mkdir($directory, 0o777, true);
+        for ($i = 0; $i < 501; ++$i) {
+            $path = $directory.'/'.hash('sha256', (string) $i).'.jpg';
+            touch($path, time() - (31 * 86400));
+        }
+
+        $batchSizes = [];
+        $this->fileRepositoryMock->method('clearBackupPaths')
+            ->willReturnCallback(static function (array $paths) use (&$batchSizes): void {
+                $batchSizes[] = count($paths);
+            });
+
+        self::assertSame(501, $this->subject->prune(30));
+        self::assertSame([500, 1], $batchSizes);
+    }
+
+    #[Test]
+    public function pruneWithoutDeletedFilesClearsNoReferences(): void
+    {
+        $relativePath = $this->subject->backup($this->createFileMock(1), $this->createTmpFile('recent-bytes'));
+        self::assertNotNull($relativePath);
+
+        $this->fileRepositoryMock->expects(self::never())->method('clearBackupPaths');
+
+        self::assertSame(0, $this->subject->prune(30));
     }
 
     #[Test]
@@ -298,7 +337,7 @@ final class BackupServiceTest extends TestCase
         $absolutePath = sys_get_temp_dir().'/image_compression/backup/'.$relativePath;
         touch($absolutePath, time() - (31 * 86400));
 
-        $this->fileRepositoryMock->expects(self::never())->method('clearBackupPathByRelativePath');
+        $this->fileRepositoryMock->expects(self::never())->method('clearBackupPaths');
 
         $deleted = $this->subject->prune(30, true);
 

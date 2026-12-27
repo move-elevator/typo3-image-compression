@@ -27,6 +27,7 @@ use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\SingletonInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
+use function count;
 use function dirname;
 use function ltrim;
 use function sprintf;
@@ -48,6 +49,8 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
     use LoggerAwareTrait;
 
     private const BACKUP_DIR_NAME = 'image_compression/backup';
+
+    private const PRUNE_BATCH_SIZE = 500;
 
     /**
      * The shape buildRelativeBackupPath() produces: storage uid, content hash, extension.
@@ -142,6 +145,7 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
 
         $cutoff = $this->context->getAspect('date')->getDateTime()->getTimestamp() - ($retentionDays * 86400);
         $deleted = 0;
+        $deletedPaths = [];
 
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($basePath, FilesystemIterator::SKIP_DOTS),
@@ -160,12 +164,20 @@ class BackupService implements LoggerAwareInterface, SingletonInterface
                     continue;
                 }
 
-                $this->fileRepository->clearBackupPathByRelativePath(
-                    ltrim(substr($fileInfo->getPathname(), strlen($basePath)), '/'),
-                );
+                $deletedPaths[] = ltrim(substr($fileInfo->getPathname(), strlen($basePath)), '/');
+
+                // backup_path has no index, so each statement scans sys_file. Clear in batches, not per file.
+                if (count($deletedPaths) >= self::PRUNE_BATCH_SIZE) {
+                    $this->fileRepository->clearBackupPaths($deletedPaths);
+                    $deletedPaths = [];
+                }
             }
 
             ++$deleted;
+        }
+
+        if ([] !== $deletedPaths) {
+            $this->fileRepository->clearBackupPaths($deletedPaths);
         }
 
         return $deleted;
