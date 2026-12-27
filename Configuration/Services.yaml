@@ -49,6 +49,14 @@ services:
         identifier: typo3-image-compression-after-file-replaced-event
         event: TYPO3\CMS\Core\Resource\Event\AfterFileReplacedEvent
 
+  MoveElevator\Typo3ImageCompression\EventListener\AfterFileDeleted:
+    tags:
+      - name: event.listener
+        identifier: typo3-image-compression-after-file-deleted-event
+        event: TYPO3\CMS\Core\Resource\Event\AfterFileDeletedEvent
+        # The core listener removes the sys_file row, which holds backup_path.
+        before: delete-processed-files-after-delete
+
   MoveElevator\Typo3ImageCompression\EventListener\AfterFileListRendered:
     tags:
       - name: event.listener

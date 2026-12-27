@@ -12,7 +12,7 @@ TYPO3 extension (`typo3_image_compression`) that automatically compresses images
 
 - `Classes/Compression/` `CompressorInterface` and providers (`TinifyCompressor`, `LocalToolsCompressor`, `LocalBasicCompressor`), `CompressorFactory`, `CompressorChain`, optional capability interfaces (quota, availability, MIME type aware)
 - `Classes/Message/` and `Classes/MessageHandler/` `CompressImageMessage` and its handler (Symfony Messenger)
-- `Classes/EventListener/` upload, replace, file list and toolbar listeners, `Classes/Event/` before and after compression events
+- `Classes/EventListener/` upload, replace, delete, file list and toolbar listeners, `Classes/Event/` before and after compression events
 - `Classes/Command/` `imagecompression:compressImages`, restore and prune backups commands
 - `Classes/Backup/`, `Classes/Backend/`, `Classes/ContextMenu/`, `Classes/Controller/` backup, restore and backend UI
 - `Classes/Domain/`, `Classes/Resource/`, `Classes/Report/`, `Classes/Updates/`, `Classes/Utility/`, `Classes/Configuration/`, `Classes/Form/`
@@ -31,6 +31,7 @@ Architecture notes:
 - `RestoreFileProvider` (context menu) needs a priority below 100, the fixed priority of the core `FileProvider`. An equal priority silently overwrites that provider.
 - `RestoreFileController` is registered `public: true` because TYPO3 resolves backend routes through the container. The restore UI submits via a detached `<form>` built in JavaScript, never a form nested in the file list markup.
 - The file list restore button (`AfterFileListRendered`) only works on TYPO3 12.4 and 13.4, the event changed in 14.
+- `AfterFileDeleted` runs `before: delete-processed-files-after-delete`. That core listener removes the `sys_file` row, and `backup_path` is not among the properties of the `File` object, so the backup path can only be read before it runs.
 
 ## Development commands
 
