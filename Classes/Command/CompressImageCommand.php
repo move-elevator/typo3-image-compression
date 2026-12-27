@@ -365,13 +365,19 @@ final class CompressImageCommand extends Command
 
             try {
                 $this->compressor->compressProcessedFiles([$file]);
-                ++$stats[$this->fileProcessedRepository->classifyOutcome($uid)];
+                $outcome = $this->fileProcessedRepository->classifyOutcome($uid);
             } catch (CompressionAbortedException) {
                 $this->aborted = true;
 
                 break;
             } catch (Throwable) {
-                ++$stats['errors'];
+                $outcome = 'errors';
+            }
+
+            ++$stats[$outcome];
+
+            if ('success' !== $outcome) {
+                $this->fileProcessedRepository->recordAttempt($uid);
             }
 
             $progressBar->advance();
