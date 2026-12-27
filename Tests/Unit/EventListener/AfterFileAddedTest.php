@@ -19,6 +19,7 @@ use MoveElevator\Typo3ImageCompression\EventListener\AfterFileAdded;
 use MoveElevator\Typo3ImageCompression\Message\CompressImageMessage;
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Messenger\{Envelope, MessageBusInterface};
 use TYPO3\CMS\Core\Resource\Event\AfterFileAddedEvent;
 use TYPO3\CMS\Core\Resource\{File, FileInterface, Folder, ResourceStorage};
@@ -77,7 +78,7 @@ final class AfterFileAddedTest extends TestCase
     }
 
     #[Test]
-    public function invokeDropsABackupOfEarlierContentAfterDispatching(): void
+    public function invokeDropsABackupOfEarlierContentBeforeDispatching(): void
     {
         $storageMock = $this->createMock(ResourceStorage::class);
         $storageMock->method('getUid')->willReturn(7);
@@ -104,6 +105,29 @@ final class AfterFileAddedTest extends TestCase
         $subject = new AfterFileAdded($messageBusMock, $backupServiceMock);
         $subject($event);
 
-        self::assertSame(['dispatch', 'drop'], $calls);
+        self::assertSame(['drop', 'dispatch'], $calls);
+    }
+
+    #[Test]
+    public function invokeDispatchesEvenWhenDroppingTheBackupFails(): void
+    {
+        $storageMock = $this->createMock(ResourceStorage::class);
+        $storageMock->method('getUid')->willReturn(7);
+
+        $fileMock = $this->createMock(File::class);
+        $fileMock->method('getUid')->willReturn(42);
+        $fileMock->method('getStorage')->willReturn($storageMock);
+        $folderMock = $this->createMock(Folder::class);
+        $event = new AfterFileAddedEvent($fileMock, $folderMock);
+
+        $messageBusMock = $this->createMock(MessageBusInterface::class);
+        $messageBusMock->expects(self::once())->method('dispatch')
+            ->willReturn(new Envelope(new CompressImageMessage(42, 7)));
+        $backupServiceMock = $this->createMock(BackupService::class);
+        $backupServiceMock->method('dropBackupAfterUpload')->willThrowException(new RuntimeException('database gone'));
+
+        $subject = new AfterFileAdded($messageBusMock, $backupServiceMock);
+
+        self::assertSame($event, $subject($event));
     }
 }
