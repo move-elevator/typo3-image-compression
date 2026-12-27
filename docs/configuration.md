@@ -118,7 +118,7 @@ Which MIME types are eligible for compression, checked by every provider before 
 
 Name: `excludeFolders` · Type: comma-separated string · Default: *(empty)*
 
-File identifiers starting with any of these prefixes are skipped, for every provider. Example: `1:/no-compression/,2:/imports/`.
+Files whose identifier starts with any of these prefixes are not compressed, neither on upload nor by the batch command. Processed files are not checked against this list, `--include-processed` also compresses the processed files of an excluded original. Example: `/no-compression/,/imports/`. An identifier is the path inside its storage, so a prefix applies to all storages. Do not add a storage uid such as `1:`, an entry like `1:/no-compression/` never matches.
 
 ## `debug`
 

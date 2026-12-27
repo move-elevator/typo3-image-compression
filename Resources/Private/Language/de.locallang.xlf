@@ -45,7 +45,7 @@
 			</trans-unit>
 			<trans-unit id="excludeFolders">
 				<source/>
-				<target>Kommagetrennte Liste von Ordnern, die von der Komprimierung ausgeschlossen werden sollen. Relativ zum Speicher (z.B. fileadmin), beginnend mit "/" (z.B. "/user_upload,/folder_under_fileadmin")</target>
+				<target>Kommagetrennte Liste von Ordnern, die von der Komprimierung ausgeschlossen werden sollen. Relativ zum Speicher (z.B. fileadmin), beginnend mit "/", ohne Speicher-UID (z.B. "/user_upload/,/folder_under_fileadmin/")</target>
 			</trans-unit>
 			<trans-unit id="mimeTypes">
 				<source/>
