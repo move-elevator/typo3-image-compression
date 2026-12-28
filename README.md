@@ -13,7 +13,7 @@
 
 </div>
 
-This TYPO3 extension automatically compresses images uploaded to the TYPO3 backend. Choose between the TinyPNG API for best results or local tools for cost-free compression.
+This TYPO3 extension automatically compresses images uploaded to TYPO3, in the backend and [elsewhere](docs/usage.md#which-uploads-are-compressed). Choose between the TinyPNG API for best results or local tools for cost-free compression.
 
 > [!NOTE]
 > Uncompressed images are one of the most common causes of slow-loading TYPO3 websites. This extension compresses images automatically as part of the file processing pipeline, so editors don't have to remember to optimize every upload manually.
@@ -81,7 +81,7 @@ See the [configuration reference](docs/configuration.md) for provider setup, eve
 | Topic | What's inside |
 |-------|----------------|
 | [Configuration](docs/configuration.md) | Provider setup (`tinify`, `local-tools`, `local-basic`), every extension configuration option, and quality tuning |
-| [Usage](docs/usage.md) | The `imagecompression:compressImages` CLI command and its options, backup & restore, plus backend integration (toolbar, reports, file metadata) |
+| [Usage](docs/usage.md) | Which uploads are compressed, the `imagecompression:compressImages` CLI command and its options, backup & restore, plus backend integration (toolbar, reports, file metadata) |
 
 ## 🧑‍💻 Contributing
 

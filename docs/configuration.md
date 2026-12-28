@@ -20,6 +20,8 @@ Each option below lists its internal key, type, and default.
 2. Set **Provider** to `tinify` and enter your API key.
 3. Free tier: **500 compressions/month** — upgrades available via the [TinyPNG dashboard](https://tinypng.com/dashboard).
 
+Every image that `tinify` compresses is uploaded to the TinyPNG API and counts against the quota, even if the result is discarded. This includes images that website visitors upload through a frontend form, see [Which uploads are compressed](usage.md#which-uploads-are-compressed).
+
 > [!WARNING]
 > The free API limit (500 compressions/month) can be exhausted quickly on large sites with many existing images. Use the CLI `--include-processed` flag with caution.
 
