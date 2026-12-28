@@ -16,7 +16,7 @@ namespace MoveElevator\Typo3ImageCompression\Command;
 
 use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface, MimeTypeAwareInterface};
 use MoveElevator\Typo3ImageCompression\Compression\Exception\CompressionAbortedException;
-use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
+use MoveElevator\Typo3ImageCompression\Configuration\{ExcludeFolder, ExtensionConfiguration};
 use MoveElevator\Typo3ImageCompression\Domain\Model\{File, FileStorage};
 use MoveElevator\Typo3ImageCompression\Domain\Repository\{FileProcessedRepository, FileRepository, FileStorageRepository};
 use MoveElevator\Typo3ImageCompression\Utility\{CompressionResultHandler, FileSizeFormatter};
@@ -260,9 +260,10 @@ final class CompressImageCommand extends Command
                 break;
             }
 
+            $storageExcludeFolders = ExcludeFolder::prefixesForStorage($excludeFolders, (int) $fileStorage->getUid());
             $files = $retryErrors
-                ? $this->fileRepository->findAllWithErrorsInStorageWithLimit($fileStorage, $remaining, $excludeFolders, $mimeTypes, $folder)
-                : $this->fileRepository->findAllNonCompressedInStorageWithLimit($fileStorage, $remaining, $excludeFolders, $mimeTypes, $folder);
+                ? $this->fileRepository->findAllWithErrorsInStorageWithLimit($fileStorage, $remaining, $storageExcludeFolders, $mimeTypes, $folder)
+                : $this->fileRepository->findAllNonCompressedInStorageWithLimit($fileStorage, $remaining, $storageExcludeFolders, $mimeTypes, $folder);
 
             if ($files->count() > 0) {
                 $fileStats = $this->compressImagesWithStats($io, $files);
@@ -464,9 +465,10 @@ final class CompressImageCommand extends Command
                 break;
             }
 
+            $storageExcludeFolders = ExcludeFolder::prefixesForStorage($excludeFolders, (int) $fileStorage->getUid());
             $files = $retryErrors
-                ? $this->fileRepository->findAllWithErrorsInStorageWithLimit($fileStorage, $remaining, $excludeFolders, $mimeTypes, $folder)
-                : $this->fileRepository->findAllNonCompressedInStorageWithLimit($fileStorage, $remaining, $excludeFolders, $mimeTypes, $folder);
+                ? $this->fileRepository->findAllWithErrorsInStorageWithLimit($fileStorage, $remaining, $storageExcludeFolders, $mimeTypes, $folder)
+                : $this->fileRepository->findAllNonCompressedInStorageWithLimit($fileStorage, $remaining, $storageExcludeFolders, $mimeTypes, $folder);
             $storageCount = 0;
 
             foreach ($files as $file) {

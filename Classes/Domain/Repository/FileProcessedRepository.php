@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace MoveElevator\Typo3ImageCompression\Domain\Repository;
 
 use Doctrine\DBAL\ParameterType;
+use MoveElevator\Typo3ImageCompression\Configuration\ExcludeFolder;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
@@ -280,8 +281,16 @@ class FileProcessedRepository
     private function filterByOriginal(QueryBuilder $queryBuilder, array $excludeFolders, ?int $storageUid, ?string $folder): void
     {
         foreach ($excludeFolders as $excludeFolder) {
+            [$excludeStorageUid, $prefix] = ExcludeFolder::parse($excludeFolder);
+            $outsideFolder = $queryBuilder->expr()->notLike('f.identifier', $queryBuilder->createNamedParameter(addcslashes($prefix, '\\%_').'%'));
+
             $queryBuilder->andWhere(
-                $queryBuilder->expr()->notLike('f.identifier', $queryBuilder->createNamedParameter(addcslashes($excludeFolder, '\\%_').'%')),
+                null === $excludeStorageUid
+                    ? $outsideFolder
+                    : $queryBuilder->expr()->or(
+                        $queryBuilder->expr()->neq('f.storage', $queryBuilder->createNamedParameter($excludeStorageUid, ParameterType::INTEGER)),
+                        $outsideFolder,
+                    ),
             );
         }
 

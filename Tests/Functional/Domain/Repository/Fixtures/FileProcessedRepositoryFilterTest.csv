@@ -8,6 +8,7 @@
 ,1,0,1,"/images/a.jpg","a.jpg","image/jpeg",0
 ,2,0,1,"/no-compression/b.jpg","b.jpg","image/jpeg",0
 ,3,0,2,"/images/c.jpg","c.jpg","image/jpeg",0
+,4,0,2,"/no-compression/d.jpg","d.jpg","image/jpeg",0
 
 "sys_file_processedfile"
 ,"uid","storage","original","identifier","name","compressed","compress_error"
@@ -17,3 +18,4 @@
 ,4,1,1,"/_processed_/a_error.jpg","a_error.jpg",0,"failed"
 ,5,1,2,"/_processed_/b_error.jpg","b_error.jpg",0,"failed"
 ,6,2,3,"/_processed_/c_error.jpg","c_error.jpg",0,"failed"
+,7,1,4,"/_processed_/d.jpg","d.jpg",0,\NULL
