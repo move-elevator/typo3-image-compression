@@ -58,6 +58,10 @@ class RestoreService implements SingletonInterface
 
         $absoluteFilePath = $resourceFile->getForLocalProcessing(false);
 
+        if ($this->backupService->dropBackupOfOtherContent($fileUid, $absoluteFilePath)) {
+            return false;
+        }
+
         if (!$this->backupService->restore($backupPath, $absoluteFilePath)) {
             // Only forget the reference once the backup is confirmed gone; a
             // failed restore with an intact backup (e.g. the target was

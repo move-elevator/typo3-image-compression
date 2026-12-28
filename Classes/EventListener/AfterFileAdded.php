@@ -14,8 +14,11 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\EventListener;
 
+use MoveElevator\Typo3ImageCompression\Backup\BackupService;
 use MoveElevator\Typo3ImageCompression\Message\CompressImageMessage;
+use Psr\Log\{LoggerAwareInterface, LoggerAwareTrait};
 use Symfony\Component\Messenger\MessageBusInterface;
+use Throwable;
 use TYPO3\CMS\Core\Resource\Event\AfterFileAddedEvent;
 use TYPO3\CMS\Core\Resource\File;
 
@@ -26,15 +29,27 @@ use TYPO3\CMS\Core\Resource\File;
  * @author Ronny Hauptvogel <rh@move-elevator.de>
  * @license GPL-2.0-or-later
  */
-final readonly class AfterFileAdded
+final class AfterFileAdded implements LoggerAwareInterface
 {
-    public function __construct(private MessageBusInterface $messageBus) {}
+    use LoggerAwareTrait;
+
+    public function __construct(
+        private readonly MessageBusInterface $messageBus,
+        private readonly BackupService $backupService,
+    ) {}
 
     public function __invoke(AfterFileAddedEvent $event): AfterFileAddedEvent
     {
         $file = $event->getFile();
 
         if ($file instanceof File) {
+            // Before dispatching: an async worker could otherwise record the new backup in between and lose it to the drop.
+            try {
+                $this->backupService->dropBackupAfterUpload($file);
+            } catch (Throwable $exception) {
+                $this->logger?->warning('Could not drop the backup of earlier content', ['file' => $file->getUid(), 'exception' => $exception]);
+            }
+
             $this->messageBus->dispatch(new CompressImageMessage($file->getUid(), $file->getStorage()->getUid()));
         }
 

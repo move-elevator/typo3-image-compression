@@ -531,6 +531,7 @@ final class TinifyCompressorTest extends TestCase
         Tinify::setClient(FakeTinifyClient::failingWith(new \Tinify\AccountException('quota exceeded', 'AccountError', 401)));
 
         $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(101, $tmpFile);
 
         $this->expectException(CompressionAbortedException::class);
 
@@ -563,6 +564,8 @@ final class TinifyCompressorTest extends TestCase
         // No error is persisted: the next scheduled run must pick this file
         // up again instead of skipping it as permanently failed.
         $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
+
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(102, $tmpFile);
 
         $this->subject->compress($fileMock);
     }
@@ -624,6 +627,8 @@ final class TinifyCompressorTest extends TestCase
             ->expects(self::once())
             ->method('updateCompressionStatus')
             ->with(104, false, self::stringContains('unsupported image'), '');
+
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(104, $tmpFile);
 
         $this->subject->compress($fileMock);
     }
@@ -749,6 +754,8 @@ final class TinifyCompressorTest extends TestCase
             ->expects(self::once())
             ->method('updateCompressionSkipped')
             ->with(99, self::stringContains('already optimal'));
+
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(99, $tmpFile);
 
         $this->subject->compress($fileMock);
 

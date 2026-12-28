@@ -477,6 +477,8 @@ final class LocalToolsCompressorTest extends TestCase
         $this->fileRepositoryMock->expects(self::once())->method('updateCompressionSkipped')
             ->with(99, self::stringContains('already optimal'));
 
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(99, $tmpFile);
+
         $this->subject->compress($fileMock);
 
         self::assertSame('fake-jpeg-bytes', file_get_contents($tmpFile));
@@ -600,6 +602,8 @@ final class LocalToolsCompressorTest extends TestCase
 
         $this->fileRepositoryMock->expects(self::once())->method('updateCompressionStatus')->with(7, false, 'compression tool failed');
         $this->fileRepositoryMock->expects(self::never())->method('updateCompressionSkipped');
+
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(7, $tmpFile);
 
         self::assertSame(CompressionOutcome::Failed, $this->subject->compress($fileMock));
         self::assertSame('fake-jpeg-bytes', file_get_contents($tmpFile));
@@ -1045,6 +1049,7 @@ final class LocalToolsCompressorTest extends TestCase
         $fileMock->method('getStorage')->willReturn($this->createLocalStorageMock());
 
         $this->fileRepositoryMock->expects(self::once())->method('updateCompressionSkipped')->with(7, self::stringContains($reason));
+        $this->backupServiceMock->expects(self::once())->method('dropBackupOfOtherContent')->with(7, $tmpFile);
         $this->fileRepositoryMock->expects(self::never())->method('updateCompressionStatus');
 
         self::assertSame(CompressionOutcome::Skipped, $this->subject->compress($fileMock));
