@@ -179,6 +179,33 @@ final class ToolDetectionTest extends TestCase
         }
     }
 
+    /**
+     * @param array<string, string|null> $toolPaths
+     * @param string[]|null              $expected
+     */
+    #[Test]
+    #[DataProvider('identifyCommandDataProvider')]
+    public function getIdentifyCommandPrefersIdentifyAndFallsBackToGmIdentify(array $toolPaths, ?array $expected): void
+    {
+        // The real lookup depends on the binaries installed on the test machine.
+        $subject = $this->getMockBuilder(ToolDetection::class)->onlyMethods(['getToolPath'])->getMock();
+        $subject->method('getToolPath')->willReturnCallback(static fn (string $tool): ?string => $toolPaths[$tool] ?? null);
+
+        self::assertSame($expected, $subject->getIdentifyCommand());
+    }
+
+    /**
+     * @return array<string, array{array<string, string|null>, string[]|null}>
+     */
+    public static function identifyCommandDataProvider(): array
+    {
+        return [
+            'identify wins over gm' => [['identify' => '/usr/bin/identify', 'graphicsmagick' => '/usr/bin/gm'], ['/usr/bin/identify']],
+            'gm identify without identify' => [['graphicsmagick' => '/usr/bin/gm'], ['/usr/bin/gm', 'identify']],
+            'nothing installed' => [[], null],
+        ];
+    }
+
     #[Test]
     public function isAvailableUsesCacheOnSecondCall(): void
     {

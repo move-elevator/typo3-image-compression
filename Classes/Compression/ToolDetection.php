@@ -39,7 +39,7 @@ class ToolDetection
         'svgo' => 'svgo',
         'imagemagick' => ['magick', 'convert'], // magick (v7+) preferred, convert (v6) as fallback
         'graphicsmagick' => 'gm',
-        'identify' => 'identify', // separate binary shipped by both ImageMagick and GraphicsMagick installs
+        'identify' => 'identify', // ImageMagick binary, GraphicsMagick only ships it as the subcommand "gm identify"
     ];
 
     /**
@@ -120,6 +120,24 @@ class ToolDetection
         $this->pathCache[$tool] = null;
 
         return null;
+    }
+
+    /**
+     * Returns the command that prints image properties such as the JPEG quality, or null if none is available.
+     *
+     * @return string[]|null
+     */
+    public function getIdentifyCommand(): ?array
+    {
+        $identifyPath = $this->getToolPath('identify');
+
+        if (null !== $identifyPath) {
+            return [$identifyPath];
+        }
+
+        $gmPath = $this->getToolPath('graphicsmagick');
+
+        return null !== $gmPath ? [$gmPath, 'identify'] : null;
     }
 
     /**

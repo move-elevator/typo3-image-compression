@@ -272,19 +272,19 @@ class LocalBasicCompressor implements CompressorInterface, LoggerAwareInterface,
     /**
      * Detects the JPEG source's own encoding quality via `identify -format "%Q"`.
      *
-     * Returns null when the `identify` binary is unavailable or its output
+     * Returns null when no identify command is available or its output
      * cannot be parsed. Callers must treat null as "unknown" and fall back
      * to the general compress-and-compare safety net, not as "quality 0".
      */
     protected function detectSourceJpegQuality(string $filePath): ?int
     {
-        $identifyPath = $this->toolDetection->getToolPath('identify');
+        $identifyCommand = $this->toolDetection->getIdentifyCommand();
 
-        if (null === $identifyPath) {
+        if (null === $identifyCommand) {
             return null;
         }
 
-        $process = new Process([$identifyPath, '-format', '%Q', self::JPEG_TYPE_PREFIX.$filePath]);
+        $process = new Process([...$identifyCommand, '-format', '%Q', self::JPEG_TYPE_PREFIX.$filePath]);
         $process->setTimeout($this->extensionConfiguration->getCommandTimeout());
 
         try {
