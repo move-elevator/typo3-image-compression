@@ -21,8 +21,9 @@ use MoveElevator\Typo3ImageCompression\MessageHandler\CompressImageMessageHandle
 use MoveElevator\Typo3ImageCompression\Resource\FileResolver;
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use PHPUnit\Framework\TestCase;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
-use TYPO3\CMS\Core\Resource\{File, ResourceStorage};
+use TYPO3\CMS\Core\Resource\{File, ProcessedFileRepository, ResourceStorage};
 
 /**
  * CompressImageMessageHandlerTest.
@@ -51,7 +52,7 @@ final class CompressImageMessageHandlerTest extends TestCase
         $compressorMock = $this->createMock(CompressorInterface::class);
         $compressorMock->expects(self::never())->method('compress');
 
-        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock);
+        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock, $this->createMock(ProcessedFileRepository::class), $this->createMock(CacheManager::class));
         $subject(new CompressImageMessage(42, 7));
     }
 
@@ -70,7 +71,7 @@ final class CompressImageMessageHandlerTest extends TestCase
         $compressorMock = $this->createMock(CompressorInterface::class);
         $compressorMock->expects(self::never())->method('compress');
 
-        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock);
+        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock, $this->createMock(ProcessedFileRepository::class), $this->createMock(CacheManager::class));
         $subject(new CompressImageMessage(42, 7));
     }
 
@@ -89,7 +90,7 @@ final class CompressImageMessageHandlerTest extends TestCase
         $compressorMock = $this->createMock(CompressorInterface::class);
         $compressorMock->method('compress')->willThrowException(new CompressionAbortedException('quota exhausted'));
 
-        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock);
+        $subject = new CompressImageMessageHandler($fileResolverMock, $compressorMock, $this->createMock(ProcessedFileRepository::class), $this->createMock(CacheManager::class));
         $subject(new CompressImageMessage(42, 7));
 
         self::expectNotToPerformAssertions();

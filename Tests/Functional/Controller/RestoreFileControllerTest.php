@@ -16,10 +16,12 @@ namespace MoveElevator\Typo3ImageCompression\Tests\Functional\Controller;
 
 use MoveElevator\Typo3ImageCompression\Backup\RestoreService;
 use MoveElevator\Typo3ImageCompression\Controller\RestoreFileController;
-use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\FileFixtureTrait;
+use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\{FileFixtureTrait, PageCacheTrait};
 use PHPUnit\Framework\Attributes\{CoversClass, RunClassInSeparateProcess, Test};
 use Psr\Http\Message\ResponseInterface;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\{Environment, SystemEnvironmentBuilder};
 use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -55,8 +57,14 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 final class RestoreFileControllerTest extends FunctionalTestCase
 {
     use FileFixtureTrait;
+    use PageCacheTrait;
 
     protected array $testExtensionsToLoad = ['typo3/cms-reports', 'move-elevator/typo3-image-compression'];
+
+    // The testing framework puts the page cache on a NullBackend, where a flush could not be observed.
+    protected array $configurationToUseInTestInstance = [
+        'SYS' => ['caching' => ['cacheConfigurations' => ['pages' => ['backend' => Typo3DatabaseBackend::class]]]],
+    ];
 
     protected function setUp(): void
     {
@@ -119,11 +127,13 @@ final class RestoreFileControllerTest extends FunctionalTestCase
         // out here the same way other tests double the Indexer.
         $indexerMock = $this->createMock(Indexer::class);
         GeneralUtility::addInstance(Indexer::class, $indexerMock);
+        $this->cachePage();
 
         $response = $this->callMainAction($fileUid);
 
         self::assertSame(302, $response->getStatusCode());
         self::assertSame('original-bytes', file_get_contents(Environment::getPublicPath().'/fileadmin/test/photo.jpg'));
+        self::assertFalse($this->isPageCached());
     }
 
     #[Test]
@@ -136,11 +146,13 @@ final class RestoreFileControllerTest extends FunctionalTestCase
         $backupRelativePath = $storageUid.'/'.str_repeat('c', 64).'.jpg';
         $this->writeBackupFile($backupRelativePath, 'original-bytes');
         $fileUid = $this->importSysFileRow($storageUid, '/photo.jpg', 'photo.jpg', $backupRelativePath);
+        $this->cachePage();
 
         $response = $this->callMainAction($fileUid);
 
         self::assertSame(302, $response->getStatusCode());
         self::assertSame('compressed-bytes', file_get_contents(Environment::getPublicPath().'/fileadmin/test/photo.jpg'));
+        self::assertTrue($this->isPageCached());
     }
 
     #[Test]
@@ -174,6 +186,7 @@ final class RestoreFileControllerTest extends FunctionalTestCase
             $this->get(FlashMessageService::class),
             $this->get(ResourceFactory::class),
             $this->get(FormProtectionFactory::class),
+            $this->get(CacheManager::class),
         );
 
         return $subject->mainAction($request);
