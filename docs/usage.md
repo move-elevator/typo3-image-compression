@@ -1,6 +1,6 @@
 # Usage
 
-Once configured, all images with a supported MIME type uploaded via the TYPO3 backend are compressed automatically. The sections below cover automatic compression, batch processing existing images, and the backend UI surfaces the extension adds.
+Once configured, all images with a supported MIME type that are added or replaced through FAL are compressed automatically, see [Which uploads are compressed](#which-uploads-are-compressed). The sections below cover automatic compression, batch processing existing images, and the backend UI surfaces the extension adds.
 
 ## Automatic compression
 
@@ -12,6 +12,17 @@ $GLOBALS['TYPO3_CONF_VARS']['SYS']['messenger']['routing'][\MoveElevator\Typo3Im
 ```
 
 With that in place, run `vendor/bin/typo3 messenger:consume doctrine` (typically as a scheduler task) to process compressions in the background.
+
+### Which uploads are compressed
+
+Compression is triggered whenever a file is added or replaced through FAL, regardless of the request context. Besides uploads in the backend this includes:
+
+- frontend uploads stored through FAL, for example by the file upload element of EXT:form
+- files added or replaced by CLI commands, scheduler tasks or other extensions through the FAL API
+
+Without an async transport, visitors wait for the compression too. With `tinify`, these images are sent to the TinyPNG API like any other upload and count against the API quota. Images uploaded by website visitors can contain personal data, so include this transfer in the site's privacy documentation.
+
+To keep the uploads of one context out, store them in a dedicated folder and add that folder to [`excludeFolders`](configuration.md#excludefolders). For EXT:form, set the upload folder of the file upload element to, for example, `1:/form_uploads/` and add `/form_uploads/` to `excludeFolders`.
 
 ## `imagecompression:compressImages`
 
