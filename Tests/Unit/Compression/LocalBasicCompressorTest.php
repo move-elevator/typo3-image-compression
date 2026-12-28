@@ -259,7 +259,6 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(0);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', '/usr/bin/true'],
-            ['identify', null],
         ]);
 
         $fileMock = $this->createMock(File::class);
@@ -292,7 +291,6 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getMinimumSavingPercent')->willReturn(5);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', '/usr/bin/true'],
-            ['identify', null],
         ]);
 
         $fileMock = $this->createMock(File::class);
@@ -327,8 +325,8 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getJpegQuality')->willReturn(80);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', '/usr/bin/true'],
-            ['identify', $identifyStub],
         ]);
+        $this->toolDetectionMock->method('getIdentifyCommand')->willReturn([$identifyStub]);
 
         $fileMock = $this->createMock(File::class);
         $fileMock->method('getIdentifier')->willReturn('/user_upload/image.jpg');
@@ -362,7 +360,6 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getJpegQuality')->willReturn(80);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', '/usr/bin/true'],
-            ['identify', null],
         ]);
 
         $fileMock = $this->createMock(File::class);
@@ -432,7 +429,6 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getJpegQuality')->willReturn(80);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', $recording['script']],
-            ['identify', null],
         ]);
 
         $fileMock = $this->createMock(File::class);
@@ -471,7 +467,6 @@ final class LocalBasicCompressorTest extends TestCase
         $this->extensionConfigurationMock->method('getMimeTypes')->willReturn(['image/jpeg']);
         $this->toolDetectionMock->method('getToolPath')->willReturnMap([
             ['imagemagick', null],
-            ['identify', null],
         ]);
 
         $fileMock = $this->createMock(File::class);
@@ -801,12 +796,25 @@ final class LocalBasicCompressorTest extends TestCase
     {
         $tmpFile = $this->createTmpFile('fake-jpeg-bytes');
         $recording = $this->createRecordingScript();
-        $this->toolDetectionMock->method('getToolPath')->willReturnMap([['identify', $recording['script']]]);
+        $this->toolDetectionMock->method('getIdentifyCommand')->willReturn([$recording['script']]);
 
         $method = new ReflectionMethod($this->subject, 'detectSourceJpegQuality');
         $method->invoke($this->subject, $tmpFile);
 
         self::assertSame('-format %Q jpg:'.$tmpFile, trim((string) file_get_contents($recording['output'])));
+    }
+
+    #[Test]
+    public function detectSourceJpegQualityRunsAnIdentifySubcommand(): void
+    {
+        $tmpFile = $this->createTmpFile('fake-jpeg-bytes');
+        $recording = $this->createRecordingScript();
+        $this->toolDetectionMock->method('getIdentifyCommand')->willReturn([$recording['script'], 'identify']);
+
+        $method = new ReflectionMethod($this->subject, 'detectSourceJpegQuality');
+        $method->invoke($this->subject, $tmpFile);
+
+        self::assertSame('identify -format %Q jpg:'.$tmpFile, trim((string) file_get_contents($recording['output'])));
     }
 
     private function assertGraphicsProcessorCommandPrefixesBothPaths(string $tool, string $binarySuffix): void
