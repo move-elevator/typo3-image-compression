@@ -17,6 +17,7 @@ namespace MoveElevator\Typo3ImageCompression\Controller;
 use MoveElevator\Typo3ImageCompression\Backup\RestoreService;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Localization\LanguageService;
@@ -51,6 +52,7 @@ final readonly class RestoreFileController
         private FlashMessageService $flashMessageService,
         private ResourceFactory $resourceFactory,
         private FormProtectionFactory $formProtectionFactory,
+        private CacheManager $cacheManager,
     ) {}
 
     public function mainAction(ServerRequestInterface $request): RedirectResponse
@@ -63,6 +65,11 @@ final readonly class RestoreFileController
             && $this->hasValidFormToken($formToken, $fileUid)
             && $this->currentUserMayRestore($fileUid)
             && $this->restoreService->restoreByUid($fileUid);
+
+        // The restore deletes the file's processed files, which cached pages may still reference.
+        if ($success) {
+            $this->cacheManager->flushCachesInGroup('pages');
+        }
 
         $this->addFlashMessage($success);
 

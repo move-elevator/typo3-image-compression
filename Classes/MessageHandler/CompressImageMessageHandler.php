@@ -14,13 +14,15 @@ declare(strict_types=1);
 
 namespace MoveElevator\Typo3ImageCompression\MessageHandler;
 
-use MoveElevator\Typo3ImageCompression\Compression\CompressorInterface;
+use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface};
 use MoveElevator\Typo3ImageCompression\Compression\Exception\CompressionAbortedException;
 use MoveElevator\Typo3ImageCompression\Message\CompressImageMessage;
 use MoveElevator\Typo3ImageCompression\Resource\FileResolver;
 use Psr\Log\{LoggerAwareInterface, LoggerAwareTrait};
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Resource\Event\AfterFileReplacedEvent;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
+use TYPO3\CMS\Core\Resource\{File, ProcessedFileRepository};
 use TYPO3\CMS\Core\Resource\Processing\FileDeletionAspect;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -33,10 +35,10 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * an async transport moves it to a `messenger:consume` worker instead.
  *
  * Any processed file (thumbnail, crop) generated between the original event
- * and this handler running would have been built from the uncompressed
- * original, so the derivative cache is invalidated again here, after
- * compression, the same way {@see \MoveElevator\Typo3ImageCompression\Command\CompressImageCommand}
- * does for the CLI batch path.
+ * and this handler running was built from the uncompressed original, so it is
+ * deleted once the original was replaced. Its successor gets a new name, as
+ * the name contains the original's modification time, so the page cache is
+ * flushed as well: a cached page would still point to the deleted URL.
  *
  * @author Konrad Michalik <km@move-elevator.de>
  * @author Ronny Hauptvogel <rh@move-elevator.de>
@@ -49,6 +51,8 @@ final class CompressImageMessageHandler implements LoggerAwareInterface
     public function __construct(
         private readonly FileResolver $fileResolver,
         private readonly CompressorInterface $compressor,
+        private readonly ProcessedFileRepository $processedFileRepository,
+        private readonly CacheManager $cacheManager,
     ) {}
 
     public function __invoke(CompressImageMessage $message): void
@@ -74,7 +78,7 @@ final class CompressImageMessageHandler implements LoggerAwareInterface
         }
 
         try {
-            $this->compressor->compress($file);
+            $outcome = $this->compressor->compress($file);
         } catch (CompressionAbortedException) {
             // A broken provider account (invalid key, exhausted quota) must
             // not fail the message dispatch itself: the compressor already
@@ -83,8 +87,27 @@ final class CompressImageMessageHandler implements LoggerAwareInterface
             return;
         }
 
+        if (CompressionOutcome::Compressed !== $outcome || !$this->hasOwnVariants($file)) {
+            return;
+        }
+
         GeneralUtility::makeInstance(FileDeletionAspect::class)->cleanupProcessedFilesPostFileReplace(
             new AfterFileReplacedEvent($file, ''),
         );
+        $this->cacheManager->flushCachesInGroup('pages');
+    }
+
+    /**
+     * A variant that reuses the original's URL keeps working, only variants with their own file get a new URL.
+     */
+    private function hasOwnVariants(File $file): bool
+    {
+        foreach ($this->processedFileRepository->findAllByOriginalFile($file) as $processedFile) {
+            if (!$processedFile->usesOriginalFile()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

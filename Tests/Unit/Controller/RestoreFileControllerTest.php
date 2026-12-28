@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use ReflectionClass;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\FormProtection\{BackendFormProtection, FormProtectionFactory};
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageService;
@@ -79,6 +80,7 @@ final class RestoreFileControllerTest extends TestCase
             $this->flashMessageServiceMock,
             $this->resourceFactory,
             $this->formProtectionFactoryMock,
+            $this->createMock(CacheManager::class),
         );
     }
 

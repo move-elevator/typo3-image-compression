@@ -4,7 +4,7 @@ Once configured, all images with a supported MIME type uploaded via the TYPO3 ba
 
 ## Automatic compression
 
-By default, compression runs synchronously within the upload request. To run it on a queue worker instead (recommended with the `tinify` provider, so an editor's upload does not wait on a round trip to the TinyPNG API), route `MoveElevator\Typo3ImageCompression\Message\CompressImageMessage` to an async [Messenger transport](https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/ApiOverview/MessageBus/Index.html), for example:
+By default, compression runs synchronously within the upload request. To run it on a queue worker instead (recommended with the `tinify` provider, so an editor's upload does not wait on a round trip to the TinyPNG API), route `MoveElevator\Typo3ImageCompression\Message\CompressImageMessage` to an async [Messenger transport](https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/ApiOverview/MessageBus/Index.html). If processed files of the image were created before the compression ran, they are deleted and the page cache (cache group `pages`) is flushed, because their successors get new URLs. Example:
 
 ```php
 // config/system/additional.php
@@ -87,7 +87,7 @@ vendor/bin/typo3 imagecompression:restore <uid>
 vendor/bin/typo3 imagecompression:restore --all
 ```
 
-Restores the given file (or every file with a backup) and rebuilds its derivatives.
+Restores the given file (or every file with a backup) and deletes its processed files, which TYPO3 creates again when a page needs them. The action and the command both flush the page cache afterwards, because cached pages may still reference the deleted files.
 
 ```bash
 vendor/bin/typo3 imagecompression:pruneBackups [--dry-run]

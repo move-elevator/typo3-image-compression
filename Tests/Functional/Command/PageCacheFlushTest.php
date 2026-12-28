@@ -18,11 +18,10 @@ use MoveElevator\Typo3ImageCompression\Command\CompressImageCommand;
 use MoveElevator\Typo3ImageCompression\Compression\{CompressionOutcome, CompressorInterface};
 use MoveElevator\Typo3ImageCompression\Configuration\ExtensionConfiguration;
 use MoveElevator\Typo3ImageCompression\Domain\Repository\{FileProcessedRepository, FileRepository, FileStorageRepository};
-use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\FileFixtureTrait;
+use MoveElevator\Typo3ImageCompression\Tests\Functional\Support\{FileFixtureTrait, PageCacheTrait};
 use PHPUnit\Framework\Attributes\{CoversClass, Test};
 use Symfony\Component\Console\Tester\CommandTester;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
-use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Resource\{File, FileInterface, ResourceFactory};
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -37,6 +36,7 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 final class PageCacheFlushTest extends FunctionalTestCase
 {
     use FileFixtureTrait;
+    use PageCacheTrait;
 
     protected array $testExtensionsToLoad = ['typo3/cms-reports', 'move-elevator/typo3-image-compression'];
 
@@ -85,16 +85,6 @@ final class PageCacheFlushTest extends FunctionalTestCase
         self::assertTrue($this->isPageCached());
         self::assertSame(1, (int) $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
             ->fetchOne('SELECT compressed FROM sys_file_processedfile'));
-    }
-
-    private function cachePage(): void
-    {
-        $this->get(CacheManager::class)->getCache('pages')->set('page_1', 'rendered page');
-    }
-
-    private function isPageCached(): bool
-    {
-        return $this->get(CacheManager::class)->getCache('pages')->has('page_1');
     }
 
     private function createCommandTester(): CommandTester
