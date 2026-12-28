@@ -291,4 +291,30 @@ final class FileProcessedRepositoryTest extends \TYPO3\TestingFramework\Core\Fun
         self::assertSame($nonCompressed, $uids($this->subject->findAllNonCompressed(0, [], $excludeFolders, $storageUid, $folder)));
         self::assertSame($withErrors, $uids($this->subject->findAllWithErrors(0, [], $excludeFolders, $storageUid, $folder)));
     }
+
+    #[Test]
+    public function findAllNonCompressedReturnsTheFilesTriedLeastRecentlyFirst(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryRotationTest.csv');
+
+        self::assertSame([2, 3, 1], array_map(static fn (array $row): int => (int) $row['uid'], $this->subject->findAllNonCompressed()));
+    }
+
+    #[Test]
+    public function recordAttemptStoresTheTimeOnlyForUncompressedFiles(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/FileProcessedRepositoryRotationTest.csv');
+
+        foreach ([2, 4, 5] as $uid) {
+            $this->subject->recordAttempt($uid);
+        }
+
+        $tstamps = $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')
+            ->select(['uid', 'compress_tstamp'], 'sys_file_processedfile', [], [], ['uid' => 'ASC'])
+            ->fetchAllKeyValue();
+
+        self::assertGreaterThan(0, (int) $tstamps[2]);
+        self::assertSame(50, (int) $tstamps[4]);
+        self::assertGreaterThan(60, (int) $tstamps[5]);
+    }
 }

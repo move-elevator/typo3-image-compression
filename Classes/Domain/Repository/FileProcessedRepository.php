@@ -95,7 +95,10 @@ class FileProcessedRepository
                     $queryBuilder->expr()->eq('pf.compress_error', $queryBuilder->createNamedParameter('')),
                 ),
                 $queryBuilder->expr()->isNotNull('pf.name'),
-            );
+            )
+            // Files left without a status move to the back (see recordAttempt()), so they cannot block the files behind them.
+            ->orderBy('pf.compress_tstamp', 'ASC')
+            ->addOrderBy('pf.uid', 'ASC');
         $this->excludeOriginals($queryBuilder, $excludedOriginals);
         $this->filterByOriginal($queryBuilder, $excludeFolders, $storageUid, $folder);
 
@@ -120,6 +123,23 @@ class FileProcessedRepository
             ->set('compress_tstamp', $state > 0 || '' !== $errorMessage ? $this->context->getAspect('date')->getDateTime()->getTimestamp() : 0);
 
         $queryBuilder->executeStatement();
+    }
+
+    /**
+     * Records the time of an attempt that left the file uncompressed, e.g. a transient provider error. A recorded
+     * error is kept, so --retry-errors rotates such files as well.
+     */
+    public function recordAttempt(int $processedFileId): void
+    {
+        $queryBuilder = $this->getQueryBuilder();
+        $queryBuilder
+            ->update($this->getTableName())
+            ->set('compress_tstamp', $this->context->getAspect('date')->getDateTime()->getTimestamp())
+            ->where(
+                $queryBuilder->expr()->eq('uid', $queryBuilder->createNamedParameter($processedFileId, ParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('compressed', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+            )
+            ->executeStatement();
     }
 
     /**
