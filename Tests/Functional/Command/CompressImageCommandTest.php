@@ -107,6 +107,28 @@ final class CompressImageCommandTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function executeWithIncludeProcessedLeavesOutProcessedFilesOfOriginalsOutsideTheFolder(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/ProcessedFiles.csv');
+
+        $this->commandTester->execute(['--include-processed' => true, '--folder' => '/other/']);
+
+        self::assertSame(0, $this->commandTester->getStatusCode());
+        self::assertStringContainsString('No files to compress.', $this->commandTester->getDisplay());
+    }
+
+    #[Test]
+    public function executeWithDryRunAndIncludeProcessedLeavesOutProcessedFilesOfOriginalsOutsideTheFolder(): void
+    {
+        $this->importCSVDataSet(__DIR__.'/Fixtures/ProcessedFiles.csv');
+
+        $this->commandTester->execute(['--include-processed' => true, '--folder' => '/other/', '--dry-run' => true]);
+
+        self::assertSame(0, $this->commandTester->getStatusCode());
+        self::assertStringContainsString('No files to compress.', $this->commandTester->getDisplay());
+    }
+
+    #[Test]
     public function executeWithRetryErrorsOptionRetriesPreviouslyFailedProcessedFiles(): void
     {
         $this->importCSVDataSet(__DIR__.'/Fixtures/ProcessedFiles.csv');

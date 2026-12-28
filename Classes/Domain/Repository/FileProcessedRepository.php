@@ -41,12 +41,18 @@ class FileProcessedRepository
     /**
      * Finds all processed files with compression errors.
      *
-     * @param int[] $excludedOriginals
+     * @param int[]    $excludedOriginals
+     * @param string[] $excludeFolders
      *
      * @return list<array<string, mixed>>
      */
-    public function findAllWithErrors(int $limit = 0, array $excludedOriginals = []): array
-    {
+    public function findAllWithErrors(
+        int $limit = 0,
+        array $excludedOriginals = [],
+        array $excludeFolders = [],
+        ?int $storageUid = null,
+        ?string $folder = null,
+    ): array {
         $queryBuilder = $this->getQueryBuilder();
         $this->selectWithOriginalFileMetadata($queryBuilder)
             ->where(
@@ -58,6 +64,7 @@ class FileProcessedRepository
             ->orderBy('pf.compress_tstamp', 'ASC')
             ->addOrderBy('pf.uid', 'ASC');
         $this->excludeOriginals($queryBuilder, $excludedOriginals);
+        $this->filterByOriginal($queryBuilder, $excludeFolders, $storageUid, $folder);
 
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
@@ -67,12 +74,18 @@ class FileProcessedRepository
     }
 
     /**
-     * @param int[] $excludedOriginals
+     * @param int[]    $excludedOriginals
+     * @param string[] $excludeFolders
      *
      * @return list<array<string, mixed>>
      */
-    public function findAllNonCompressed(int $limit = 0, array $excludedOriginals = []): array
-    {
+    public function findAllNonCompressed(
+        int $limit = 0,
+        array $excludedOriginals = [],
+        array $excludeFolders = [],
+        ?int $storageUid = null,
+        ?string $folder = null,
+    ): array {
         $queryBuilder = $this->getQueryBuilder();
         $this->selectWithOriginalFileMetadata($queryBuilder)
             ->where(
@@ -84,6 +97,7 @@ class FileProcessedRepository
                 $queryBuilder->expr()->isNotNull('pf.name'),
             );
         $this->excludeOriginals($queryBuilder, $excludedOriginals);
+        $this->filterByOriginal($queryBuilder, $excludeFolders, $storageUid, $folder);
 
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
@@ -235,5 +249,32 @@ class FileProcessedRepository
         $queryBuilder->andWhere(
             $queryBuilder->expr()->notIn('pf.original', array_map(intval(...), $originalUids)),
         );
+    }
+
+    /**
+     * Applies excludeFolders, --storage and --folder to the original, as the batch command does for original files.
+     * Unlike escapeLikeWildcards(), the backslash is escaped too, as in FileRepository::escapeLikeValue().
+     *
+     * @param string[] $excludeFolders
+     */
+    private function filterByOriginal(QueryBuilder $queryBuilder, array $excludeFolders, ?int $storageUid, ?string $folder): void
+    {
+        foreach ($excludeFolders as $excludeFolder) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->notLike('f.identifier', $queryBuilder->createNamedParameter(addcslashes($excludeFolder, '\\%_').'%')),
+            );
+        }
+
+        if (null !== $storageUid) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->eq('f.storage', $queryBuilder->createNamedParameter($storageUid, ParameterType::INTEGER)),
+            );
+        }
+
+        if (null !== $folder && '' !== $folder) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->like('f.identifier', $queryBuilder->createNamedParameter(addcslashes($folder, '\\%_').'%')),
+            );
+        }
     }
 }
