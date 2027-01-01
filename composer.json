@@ -1,6 +1,6 @@
 {
 	"name": "move-elevator/typo3-image-compression",
-	"description": "Automatically compress images using TinyPNG API, local tools (jpegoptim, optipng, etc.), or ImageMagick/GraphicsMagick",
+	"description": "Image Compression - Automatically compress images using TinyPNG API, local tools (jpegoptim, optipng, etc.), or ImageMagick/GraphicsMagick",
 	"license": [
 		"GPL-2.0-or-later"
 	],
